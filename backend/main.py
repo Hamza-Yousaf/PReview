@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -15,7 +17,7 @@ app.add_middleware(
 
 
 @app.get("/health")
-def health(db: Session = Depends(get_db)):
+def health(db: Annotated[Session, Depends(get_db)]):
     try:
         db.execute(text("SELECT 1"))
         database = "ok"
