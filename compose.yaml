@@ -1,9 +1,26 @@
 services:
+  database:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: preview
+      POSTGRES_PASSWORD: preview
+      POSTGRES_DB: preview
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U preview"]
+      interval: 2s
+      retries: 15
+
   backend:
     build: ./backend
     ports:
       - "127.0.0.1:8000:8000"
+    depends_on:
+      database:
+        condition: service_healthy
     environment:
+      DATABASE_URL: postgresql+psycopg://preview:preview@database:5432/preview
       # File events from Windows and macOS hosts may not reach the container
       WATCHFILES_FORCE_POLLING: "true"
     volumes:
@@ -20,3 +37,6 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
+
+volumes:
+  postgres_data:

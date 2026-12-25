@@ -9,4 +9,4 @@ RUN uv sync
 
 COPY . .
 
-CMD ["uv", "run", "fastapi", "dev", "--host", "0.0.0.0"]
+CMD uv run alembic upgrade head && uv run fastapi dev --host 0.0.0.0

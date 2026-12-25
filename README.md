@@ -13,7 +13,7 @@ docker compose up --build
 ```
 
 - Frontend: http://localhost:5173
-- API: http://localhost:8000
+- API: http://localhost:8000/health
 - API docs: http://localhost:8000/docs
 
 Code changes reload automatically. After changing dependencies, rebuild with fresh dependency volumes:
