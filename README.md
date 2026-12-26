@@ -4,11 +4,30 @@ PReview is a local web application that analyzes GitHub pull requests before the
 
 ## Setup
 
-Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/), or Docker Engine with the Compose plugin, then run:
+Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/), or Docker Engine with the Compose plugin, then download PReview:
 
 ```sh
 git clone https://github.com/Hamza-Yousaf/PReview.git
 cd PReview
+```
+
+### Register a GitHub App
+
+PReview uses your own GitHub App to read your repositories.
+
+1. Open [New GitHub App](https://github.com/settings/apps/new).
+2. Enter any unused name, and `http://localhost:5173` as the homepage URL.
+3. Set the Redirect URI to `http://localhost:8000/auth/callback`.
+4. Under **Webhook**, clear **Active**.
+5. Under **Repository permissions**, set **Contents** and **Pull requests** to **Read-only**. GitHub sets **Metadata** to read-only itself.
+6. Create the app, then go to **Credentials and Generate a new client secret**.
+7. Copy `.env.example` to a new file named `.env`, and fill in the client ID and client secret.
+
+Keep `.env` private. Git ignores it.
+
+### Start the app
+
+```sh
 docker compose up --build
 ```
 
@@ -21,5 +40,7 @@ Code changes reload automatically. After changing dependencies, rebuild with fre
 ```sh
 docker compose up --build --renew-anon-volumes
 ```
+
+After changing `.env`, stop the app and run `docker compose up` again.
 
 Stop the app with `Ctrl+C`, then remove the containers with `docker compose down`.

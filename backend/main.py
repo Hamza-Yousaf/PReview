@@ -6,6 +6,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+# Importing settings stops the app at startup if one is missing
+import settings  # noqa: F401
 from database import get_db
 
 app = FastAPI()

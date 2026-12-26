@@ -23,6 +23,9 @@ jobs:
           --health-retries 15
     env:
       DATABASE_URL: postgresql+psycopg://preview:preview@localhost:5432/preview
+      # The tests never contact GitHub, so any value works
+      GITHUB_CLIENT_ID: test
+      GITHUB_CLIENT_SECRET: test
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
