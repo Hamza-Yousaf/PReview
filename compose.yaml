@@ -19,6 +19,10 @@ services:
     depends_on:
       database:
         condition: service_healthy
+    env_file:
+      - path: .env
+        # Without the file, the backend starts and says which setting is missing
+        required: false
     environment:
       DATABASE_URL: postgresql+psycopg://preview:preview@database:5432/preview
       # File events from Windows and macOS hosts may not reach the container
