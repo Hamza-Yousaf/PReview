@@ -26,6 +26,9 @@ jobs:
       # The tests never contact GitHub, so any value works
       GITHUB_CLIENT_ID: test
       GITHUB_CLIENT_SECRET: test
+      SESSION_SECRET: test
+      # Must be 32 bytes in base64
+      ENCRYPTION_KEY: dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdC0=
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
