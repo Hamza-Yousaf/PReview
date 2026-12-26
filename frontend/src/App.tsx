@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Login from './Login'
 import StatusPage from './StatusPage'
 
 function App() {
@@ -13,13 +14,16 @@ function App() {
     <div className="min-h-screen bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100">
       <header className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">
         <span className="text-lg font-semibold">PReview</span>
-        <button
-          type="button"
-          onClick={() => setDark(!dark)}
-          className="cursor-pointer rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-800"
-        >
-          {dark ? 'Light mode' : 'Dark mode'}
-        </button>
+        <div className="flex items-center gap-4">
+          <Login />
+          <button
+            type="button"
+            onClick={() => setDark(!dark)}
+            className="cursor-pointer rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-800"
+          >
+            {dark ? 'Light mode' : 'Dark mode'}
+          </button>
+        </div>
       </header>
       <main className="mx-auto max-w-2xl p-6">
         <StatusPage />

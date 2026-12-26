@@ -8,5 +8,9 @@ def get_setting(name: str) -> str:
     return value
 
 
+FRONTEND_URL = "http://localhost:5173"
+
 GITHUB_CLIENT_ID = get_setting("GITHUB_CLIENT_ID")
 GITHUB_CLIENT_SECRET = get_setting("GITHUB_CLIENT_SECRET")
+ENCRYPTION_KEY = get_setting("ENCRYPTION_KEY")
+SESSION_SECRET = get_setting("SESSION_SECRET")
