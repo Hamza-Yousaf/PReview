@@ -25,13 +25,11 @@ const pull = {
 }
 
 function openPage(data: object, status = 200) {
-  const fetch = vi.fn<(url: string) => Promise<Response>>((url) =>
-    Promise.resolve(
-      url.endsWith('/files')
-        ? Response.json({ files: [] })
-        : Response.json(data, { status }),
-    ),
-  )
+  const fetch = vi.fn<(url: string) => Promise<Response>>((url) => {
+    if (url.endsWith('/files')) return Promise.resolve(Response.json({ files: [] }))
+    if (url.endsWith('/latest')) return Promise.resolve(Response.json(null))
+    return Promise.resolve(Response.json(data, { status }))
+  })
   vi.stubGlobal('fetch', fetch)
   render(
     <MemoryRouter initialEntries={['/repos/octocat/website/pulls/5']}>

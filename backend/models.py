@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -25,6 +25,16 @@ class User(Base):
 
 class Analysis(Base):
     __tablename__ = "analyses"
+    # Only one analysis per pull request can be queued or running
+    __table_args__ = (
+        Index(
+            "one_active_analysis_per_pull",
+            "repo",
+            "pull_number",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # queued, running, completed or failed
@@ -34,6 +44,6 @@ class Analysis(Base):
     # The full name, such as octocat/hello
     repo: Mapped[str]
     pull_number: Mapped[int]
-    # These two are empty until the worker looks them up
-    head_commit: Mapped[str | None]
-    merge_base: Mapped[str | None]
+    head_commit: Mapped[str]
+    # Where the pull request's branch split from the target branch
+    merge_base: Mapped[str]

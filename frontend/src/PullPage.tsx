@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Markdown from 'react-markdown'
 import { Link, useParams } from 'react-router'
 import remarkGfm from 'remark-gfm'
+import AnalysisPanel from './AnalysisPanel'
 import ChangedFiles from './ChangedFiles'
 import PullStatus, { type Status } from './PullStatus'
 
@@ -75,6 +76,9 @@ function PullDetails({ pull }: { pull: Pull }) {
       <a href={pull.url} className="text-sm underline">
         View on GitHub
       </a>
+
+      <h2 className="mt-6 mb-2 text-lg font-semibold">Analysis</h2>
+      <AnalysisPanel />
 
       <h2 className="mt-6 mb-2 text-lg font-semibold">Description</h2>
       {pull.description ? <Description text={pull.description} /> : <p>No description.</p>}
