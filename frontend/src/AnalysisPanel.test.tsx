@@ -122,6 +122,8 @@ test('shows findings only once the analysis is completed', async () => {
         file: 'main.py',
         start_line: 3,
         end_line: 3,
+        introduced: true,
+        other_messages: [],
       },
     ],
   }

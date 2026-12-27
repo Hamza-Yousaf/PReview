@@ -6,6 +6,7 @@ from celery import Celery
 from sqlalchemy.orm import Session
 
 from auth import get_access_token
+from combine import combine_findings
 from database import SessionLocal
 from fetch import download_code, get_changed_files
 from matching import get_fingerprint, mark_introduced
@@ -71,7 +72,8 @@ def analyze(db: Session, analysis: Analysis):
         )
 
     mark_introduced(before, after)
-    for finding in after:
+    # Combined only now, because matching compares each rule separately
+    for finding in combine_findings(after):
         finding.analysis_id = analysis.id
         db.add(finding)
 

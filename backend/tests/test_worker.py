@@ -94,6 +94,8 @@ def test_analysis_fails(db, monkeypatch, analysis):
 def test_analysis_fails_when_findings_cannot_be_saved(db, monkeypatch, analysis):
     analysis_id = analysis.id
     bad_finding = make_finding()
+    # Keeps it from being combined with the other finding
+    bad_finding.category = "Bug"
     # The database requires a message
     bad_finding.message = None
 

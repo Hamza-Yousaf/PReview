@@ -10,13 +10,10 @@ from sqlalchemy.orm import Session
 from auth import CurrentUser, get_access_token
 from database import get_db
 from fetch import get_commits
-from models import Analysis
+from models import SEVERITIES, Analysis
 from worker import run_analysis
 
 router = APIRouter()
-
-# Most serious first
-SEVERITIES = ["Critical", "High", "Medium", "Low"]
 
 
 class FindingResponse(BaseModel):
@@ -24,9 +21,12 @@ class FindingResponse(BaseModel):
     severity: str
     category: str
     message: str
+    other_messages: list[str]
     file: str
     start_line: int
     end_line: int
+    # Empty for findings saved before matching was added
+    introduced: bool | None
 
 
 class FindingsResponse(BaseModel):

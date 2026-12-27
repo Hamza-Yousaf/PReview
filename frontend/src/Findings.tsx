@@ -5,9 +5,13 @@ type Finding = {
   severity: 'Critical' | 'High' | 'Medium' | 'Low'
   category: string
   message: string
+  // From other rules that reported the same problem
+  other_messages: string[]
   file: string
   start_line: number
   end_line: number
+  // Null for analyses from before findings were matched
+  introduced: boolean | null
 }
 
 const colors = {
@@ -45,6 +49,44 @@ function Findings({ analysisId }: { analysisId: number }) {
   if (!findings) return <p>Loading findings...</p>
   if (findings.length === 0) return <p>The analysis found no problems.</p>
 
+  if (findings.some((finding) => finding.introduced === null)) {
+    return (
+      <>
+        <p className="mt-2 text-sm">
+          Start a new analysis to see which problems this pull request introduced.
+        </p>
+        <FindingList findings={findings} />
+      </>
+    )
+  }
+
+  const introduced = findings.filter((finding) => finding.introduced)
+  const existing = findings.filter((finding) => !finding.introduced)
+
+  return (
+    <>
+      <h3 className="mt-4 font-semibold">Introduced ({introduced.length})</h3>
+      {introduced.length > 0 ? (
+        <FindingList findings={introduced} />
+      ) : (
+        <p>This pull request introduced no problems.</p>
+      )}
+      {/* Closed until the user clicks the summary */}
+      <details className="mt-4">
+        <summary className="cursor-pointer font-semibold">
+          Existing ({existing.length})
+        </summary>
+        {existing.length > 0 ? (
+          <FindingList findings={existing} />
+        ) : (
+          <p>No existing problems remain in the changed files.</p>
+        )}
+      </details>
+    </>
+  )
+}
+
+function FindingList({ findings }: { findings: Finding[] }) {
   return (
     <ul className="mt-2 divide-y divide-gray-200 rounded border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
       {findings.map((finding) => (
@@ -56,8 +98,22 @@ function Findings({ analysisId }: { analysisId: number }) {
             {finding.category}
           </p>
           <p>{finding.message}</p>
+          {finding.other_messages.length > 0 && (
+            <details className="my-1 text-sm">
+              <summary className="cursor-pointer">
+                {finding.other_messages.length} more{' '}
+                {finding.other_messages.length === 1 ? 'message' : 'messages'}
+              </summary>
+              <ul className="mt-1 list-disc space-y-1 pl-6">
+                {finding.other_messages.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           <p className="font-mono text-sm text-gray-600 dark:text-gray-400">
             {finding.file}:{finding.start_line}
+            {finding.end_line > finding.start_line && `-${finding.end_line}`}
           </p>
         </li>
       ))}
