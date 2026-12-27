@@ -1,0 +1,26 @@
+rules:
+  - id: fastapi-path-traversal
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A file path is built from user input, so a value like ../../secret can
+      reach files outside the intended folder. Check the path before using it.
+    metadata:
+      category: security
+    # Follows a value from where it enters (source) to where it is used (sink)
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              @$APP.$METHOD(...)
+              def $FUNC(..., $PARAM: str, ...):
+                  ...
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(get|post|put|patch|delete)$
+          - focus-metavariable: $PARAM
+    pattern-sinks:
+      - pattern: open(...)
+      - pattern: FileResponse(...)
+    pattern-sanitizers:
+      - pattern: os.path.basename(...)

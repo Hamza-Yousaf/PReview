@@ -1,0 +1,10 @@
+rules:
+  - id: httpx-verify-disabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Certificate checks are turned off, so someone on the network can read or
+      change this traffic. Remove verify=False.
+    metadata:
+      category: security
+    pattern: httpx.$METHOD(..., verify=False, ...)

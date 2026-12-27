@@ -47,3 +47,22 @@ class Analysis(Base):
     head_commit: Mapped[str]
     # Where the pull request's branch split from the target branch
     merge_base: Mapped[str]
+
+
+class Finding(Base):
+    __tablename__ = "findings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    analysis_id: Mapped[int] = mapped_column(ForeignKey("analyses.id"))
+    # The name of the rule that matched
+    rule: Mapped[str]
+    # Critical, High, Medium or Low
+    severity: Mapped[str]
+    # Security, Bug, Complexity or Dependency
+    category: Mapped[str]
+    message: Mapped[str]
+    file: Mapped[str]
+    start_line: Mapped[int]
+    end_line: Mapped[int]
+    # The code on those lines
+    snippet: Mapped[str]

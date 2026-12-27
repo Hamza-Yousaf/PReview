@@ -9,6 +9,7 @@ from auth import get_access_token
 from database import SessionLocal
 from fetch import download_code
 from models import Analysis, User
+from semgrep_analyzer import run_semgrep
 
 REDIS_URL = os.environ["REDIS_URL"]
 
@@ -23,9 +24,13 @@ def analyze(db: Session, analysis: Analysis):
     # The folder is deleted at the end, even after an error.
     # The code in it is untrusted, so it must only be read and never run.
     with TemporaryDirectory() as folder:
-        download_code(access_token, repo, analysis.head_commit, Path(folder, "head"))
+        head = download_code(
+            access_token, repo, analysis.head_commit, Path(folder, "head")
+        )
         download_code(access_token, repo, analysis.merge_base, Path(folder, "base"))
-        # The analyzers will run here
+        for finding in run_semgrep(head):
+            finding.analysis_id = analysis.id
+            db.add(finding)
 
 
 @celery_app.task
@@ -37,11 +42,13 @@ def run_analysis(analysis_id: int):
 
         try:
             analyze(db, analysis)
+            # Saves the findings and the status together
+            analysis.status = "completed"
+            db.commit()
         except Exception:
+            # Drops any findings that were not saved yet
+            db.rollback()
             analysis.status = "failed"
             db.commit()
             # Lets Celery log the error
             raise
-
-        analysis.status = "completed"
-        db.commit()
