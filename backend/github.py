@@ -11,6 +11,9 @@ def get(access_token: str, url: str) -> httpx.Response:
 
     if response.status_code == 401:
         raise HTTPException(401, "GitHub access has ended. Please log in again.")
+    # GitHub also says 404 for private repos the app can't read
+    if response.status_code == 404:
+        raise HTTPException(404, "Not found, or PReview has no access to it.")
     # GitHub uses 403 for missing permissions too, so check the message
     if response.status_code == 429 or (
         response.status_code == 403 and "rate limit" in response.text.lower()

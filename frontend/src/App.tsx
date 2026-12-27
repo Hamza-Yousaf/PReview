@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Link, Route, Routes } from 'react-router'
 import LoginPage from './LoginPage'
+import PullsPage from './PullsPage'
 import ReposPage from './ReposPage'
 import UserMenu, { type User } from './UserMenu'
 
@@ -39,13 +41,21 @@ function App() {
     if (loading) return <p>Loading...</p>
     if (apiDown) return <p>Could not reach the API. Check that it is running.</p>
     if (!user) return <LoginPage />
-    return <ReposPage />
+    return (
+      <Routes>
+        <Route path="/" element={<ReposPage />} />
+        <Route path="/repos/:owner/:name" element={<PullsPage />} />
+        <Route path="*" element={<p>Page not found.</p>} />
+      </Routes>
+    )
   }
 
   return (
     <div className="min-h-screen bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100">
       <header className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">
-        <span className="text-lg font-semibold">PReview</span>
+        <Link to="/" className="text-lg font-semibold">
+          PReview
+        </Link>
         <div className="flex items-center gap-4">
           {user && <UserMenu user={user} onLogOut={logOut} />}
           <button

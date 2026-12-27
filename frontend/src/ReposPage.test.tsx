@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import ReposPage from './ReposPage'
 
@@ -20,8 +21,9 @@ test('searches repositories by name', async () => {
       install_url: installUrl,
     }),
   )
-  render(<ReposPage />)
-  expect(await screen.findByText('octocat/api')).toBeTruthy()
+  render(<ReposPage />, { wrapper: MemoryRouter })
+  const link = await screen.findByText('octocat/api')
+  expect(link.getAttribute('href')).toBe('/repos/octocat/api')
   expect(screen.getByText('octocat/website')).toBeTruthy()
 
   const search = screen.getByLabelText('Search by name')
@@ -43,7 +45,7 @@ test('links to GitHub to manage repositories', async () => {
     }),
   )
 
-  render(<ReposPage />)
+  render(<ReposPage />, { wrapper: MemoryRouter })
 
   const link = await screen.findByText('Manage repositories')
   expect(link.getAttribute('href')).toBe(installUrl)
@@ -52,7 +54,7 @@ test('links to GitHub to manage repositories', async () => {
 test('links to GitHub when there are no repositories', async () => {
   fakeApi(Response.json({ repos: [], install_url: installUrl }))
 
-  render(<ReposPage />)
+  render(<ReposPage />, { wrapper: MemoryRouter })
 
   const link = await screen.findByText('Choose repositories')
   expect(link.getAttribute('href')).toBe(installUrl)
@@ -61,7 +63,7 @@ test('links to GitHub when there are no repositories', async () => {
 test('shows the error from the API', async () => {
   fakeApi(Response.json({ detail: 'Rate limit reached' }, { status: 429 }))
 
-  render(<ReposPage />)
+  render(<ReposPage />, { wrapper: MemoryRouter })
 
   expect(await screen.findByText('Rate limit reached')).toBeTruthy()
 })
@@ -69,7 +71,7 @@ test('shows the error from the API', async () => {
 test('shows an error when the API is down', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network error')))
 
-  render(<ReposPage />)
+  render(<ReposPage />, { wrapper: MemoryRouter })
 
   expect(await screen.findByText(/Could not load your repositories/)).toBeTruthy()
 })

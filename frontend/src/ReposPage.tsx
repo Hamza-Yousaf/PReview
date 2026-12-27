@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 
 type Repo = {
   full_name: string
@@ -72,7 +73,9 @@ function ReposPage() {
           <ul className="divide-y divide-gray-200 rounded border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
             {matches.map((repo) => (
               <li key={repo.full_name} className="flex justify-between px-4 py-3">
-                <span>{repo.full_name}</span>
+                <Link to={`/repos/${repo.full_name}`} className="hover:underline">
+                  {repo.full_name}
+                </Link>
                 {repo.private && (
                   <span className="text-sm text-gray-600 dark:text-gray-400">Private</span>
                 )}
