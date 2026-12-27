@@ -10,13 +10,27 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from database import get_db
-from encryption import encrypt
+from encryption import decrypt, encrypt
 from models import User
 from settings import FRONTEND_URL, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET
 
 CALLBACK_URL = "http://localhost:8000/auth/callback"
 
 router = APIRouter(prefix="/auth")
+
+
+def get_current_user(
+    request: Request, db: Annotated[Session, Depends(get_db)]
+) -> User:
+    user = db.get(User, request.session.get("user_id", 0))
+    # Checking the token means an old cookie stops working after logout
+    if user is None or user.encrypted_access_token is None:
+        raise HTTPException(401, "Not logged in")
+    return user
+
+
+# Routes that need a login take this as a parameter
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 @router.get("/login")
@@ -50,7 +64,9 @@ def callback(
         return RedirectResponse(FRONTEND_URL)
 
     try:
-        tokens = get_tokens(code)
+        tokens = request_tokens({"code": code, "redirect_uri": CALLBACK_URL})
+        if "error" in tokens:
+            raise HTTPException(502, f"GitHub login failed: {tokens['error']}")
         profile = get_profile(tokens["access_token"])
     except httpx.HTTPError:
         raise HTTPException(502, "Could not log in with GitHub. Please try again.")
@@ -61,10 +77,7 @@ def callback(
 
 
 @router.get("/me")
-def me(request: Request, db: Annotated[Session, Depends(get_db)]):
-    user = db.get(User, request.session.get("user_id", 0))
-    if user is None:
-        raise HTTPException(401, "Not logged in")
+def me(user: CurrentUser):
     return {
         "username": user.username,
         "name": user.name,
@@ -72,23 +85,71 @@ def me(request: Request, db: Annotated[Session, Depends(get_db)]):
     }
 
 
-def get_tokens(code: str) -> dict:
+@router.post("/logout", status_code=204)
+def logout(
+    request: Request, user: CurrentUser, db: Annotated[Session, Depends(get_db)]
+):
+    clear_tokens(user)
+    db.commit()
+    request.session.clear()
+
+
+def get_access_token(
+    user: CurrentUser, db: Annotated[Session, Depends(get_db)]
+) -> str:
+    """Return a working GitHub token, refreshing it first if it has expired."""
+    if token_expired(user):
+        # A refresh token only works once, so lock the user while using it.
+        # Other requests wait here, then find the new tokens.
+        db.refresh(user, with_for_update=True)
+        if token_expired(user):
+            refresh_tokens(user)
+        db.commit()
+
+    # The user logged out, or GitHub refused to refresh
+    if user.encrypted_access_token is None:
+        raise HTTPException(401, "Please log in again")
+    return decrypt(user.encrypted_access_token)
+
+
+def token_expired(user: User) -> bool:
+    if user.access_token_expires_at is None:
+        return False
+    # Refresh a minute early so the token doesn't expire while in use
+    return user.access_token_expires_at < datetime.now(UTC) + timedelta(minutes=1)
+
+
+def refresh_tokens(user: User) -> None:
+    assert user.encrypted_refresh_token is not None
+    try:
+        tokens = request_tokens(
+            {
+                "grant_type": "refresh_token",
+                "refresh_token": decrypt(user.encrypted_refresh_token),
+            }
+        )
+    except httpx.HTTPError:
+        raise HTTPException(502, "Could not reach GitHub. Please try again.")
+
+    if "error" in tokens:
+        clear_tokens(user)
+    else:
+        set_tokens(user, tokens)
+
+
+def request_tokens(data: dict) -> dict:
+    """Ask GitHub for tokens. A refused request returns a dict with "error"."""
     response = httpx.post(
         "https://github.com/login/oauth/access_token",
         headers={"Accept": "application/json"},
         data={
             "client_id": GITHUB_CLIENT_ID,
             "client_secret": GITHUB_CLIENT_SECRET,
-            "code": code,
-            "redirect_uri": CALLBACK_URL,
+            **data,
         },
     )
     response.raise_for_status()
-    tokens = response.json()
-    # GitHub reports a bad code or secret with a 200 status
-    if "error" in tokens:
-        raise HTTPException(502, f"GitHub login failed: {tokens['error']}")
-    return tokens
+    return response.json()
 
 
 def get_profile(access_token: str) -> dict:
@@ -109,10 +170,20 @@ def save_user(db: Session, profile: dict, tokens: dict) -> User:
     user.username = profile["login"]
     user.name = profile["name"]
     user.avatar_url = profile["avatar_url"]
+    set_tokens(user, tokens)
+    db.commit()
+    return user
+
+
+def set_tokens(user: User, tokens: dict) -> None:
     user.encrypted_access_token = encrypt(tokens["access_token"])
     user.encrypted_refresh_token = encrypt(tokens["refresh_token"])
     user.access_token_expires_at = datetime.now(UTC) + timedelta(
         seconds=tokens["expires_in"]
     )
-    db.commit()
-    return user
+
+
+def clear_tokens(user: User) -> None:
+    user.encrypted_access_token = None
+    user.encrypted_refresh_token = None
+    user.access_token_expires_at = None
