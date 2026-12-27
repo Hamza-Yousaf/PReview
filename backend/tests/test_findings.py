@@ -1,0 +1,133 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from auth import get_current_user
+from main import app
+from models import Analysis, Finding, User
+
+
+def add_user(db, github_id):
+    user = User(github_id=github_id, username="octocat", avatar_url="")
+    db.add(user)
+    db.commit()
+    return user
+
+
+def add_analysis(db, user, pull_number=1):
+    analysis = Analysis(
+        status="completed",
+        user_id=user.id,
+        repo="octocat/hello",
+        pull_number=pull_number,
+        head_commit="head-sha",
+        merge_base="base-sha",
+    )
+    db.add(analysis)
+    db.commit()
+    return analysis
+
+
+def add_finding(db, analysis, severity="High", file="main.py", line=1):
+    finding = Finding(
+        analysis_id=analysis.id,
+        rule="sql-injection",
+        severity=severity,
+        category="Security",
+        message="User input in a query",
+        file=file,
+        start_line=line,
+        end_line=line + 1,
+        snippet="db.execute(query)",
+    )
+    db.add(finding)
+    db.commit()
+    return finding
+
+
+@pytest.fixture
+def user(db):
+    return add_user(db, 1)
+
+
+@pytest.fixture
+def client(user):
+    # The db fixture clears this at the end
+    app.dependency_overrides[get_current_user] = lambda: user
+    return TestClient(app)
+
+
+def test_returns_findings(client, db, user):
+    analysis = add_analysis(db, user)
+    finding = add_finding(db, analysis, line=3)
+
+    response = client.get(f"/analyses/{analysis.id}/findings")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "findings": [
+            {
+                "id": finding.id,
+                "severity": "High",
+                "category": "Security",
+                "message": "User input in a query",
+                "file": "main.py",
+                "start_line": 3,
+                "end_line": 4,
+            }
+        ]
+    }
+
+
+def test_most_serious_first(client, db, user):
+    analysis = add_analysis(db, user)
+    for severity in ["Medium", "Low", "Critical", "High"]:
+        add_finding(db, analysis, severity)
+
+    findings = client.get(f"/analyses/{analysis.id}/findings").json()["findings"]
+
+    assert [finding["severity"] for finding in findings] == [
+        "Critical",
+        "High",
+        "Medium",
+        "Low",
+    ]
+
+
+def test_same_severity_is_sorted_by_place(client, db, user):
+    analysis = add_analysis(db, user)
+    add_finding(db, analysis, file="b.py", line=1)
+    add_finding(db, analysis, file="a.py", line=10)
+    add_finding(db, analysis, file="a.py", line=9)
+
+    findings = client.get(f"/analyses/{analysis.id}/findings").json()["findings"]
+
+    assert [(finding["file"], finding["start_line"]) for finding in findings] == [
+        ("a.py", 9),
+        ("a.py", 10),
+        ("b.py", 1),
+    ]
+
+
+def test_only_findings_of_this_analysis(client, db, user):
+    add_finding(db, add_analysis(db, user))
+    clean = add_analysis(db, user, pull_number=2)
+
+    response = client.get(f"/analyses/{clean.id}/findings")
+
+    assert response.status_code == 200
+    assert response.json() == {"findings": []}
+
+
+def test_other_users_cannot_see_findings(client, db):
+    analysis = add_analysis(db, add_user(db, 2))
+    add_finding(db, analysis)
+
+    assert client.get(f"/analyses/{analysis.id}/findings").status_code == 404
+
+
+def test_missing_analysis(client):
+    assert client.get("/analyses/999999/findings").status_code == 404
+
+
+def test_login_is_required(db):
+    assert TestClient(app).get("/analyses/1/findings").status_code == 401

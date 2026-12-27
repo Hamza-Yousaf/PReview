@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from kombu.exceptions import OperationalError
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,6 +14,23 @@ from models import Analysis
 from worker import run_analysis
 
 router = APIRouter()
+
+# Most serious first
+SEVERITIES = ["Critical", "High", "Medium", "Low"]
+
+
+class FindingResponse(BaseModel):
+    id: int
+    severity: str
+    category: str
+    message: str
+    file: str
+    start_line: int
+    end_line: int
+
+
+class FindingsResponse(BaseModel):
+    findings: list[FindingResponse]
 
 
 def to_dict(analysis: Analysis) -> dict:
@@ -79,3 +97,24 @@ def get_latest_analysis(
         .limit(1)
     )
     return to_dict(analysis) if analysis else None
+
+
+# FastAPI only returns the fields listed in the response model
+@router.get("/analyses/{analysis_id}/findings", response_model=FindingsResponse)
+def list_findings(
+    analysis_id: int,
+    user: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+):
+    analysis = db.get(Analysis, analysis_id)
+    if not analysis or analysis.user_id != user.id:
+        raise HTTPException(404, "Analysis not found.")
+    findings = sorted(
+        analysis.findings,
+        key=lambda finding: (
+            SEVERITIES.index(finding.severity),
+            finding.file,
+            finding.start_line,
+        ),
+    )
+    return {"findings": findings}

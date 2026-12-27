@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
 
@@ -47,6 +47,7 @@ class Analysis(Base):
     head_commit: Mapped[str]
     # Where the pull request's branch split from the target branch
     merge_base: Mapped[str]
+    findings: Mapped[list["Finding"]] = relationship()
 
 
 class Finding(Base):
