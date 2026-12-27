@@ -55,6 +55,9 @@ function ReposPage() {
     )
     return (
       <>
+        <a href={installUrl} className="mb-4 inline-block text-sm underline">
+          Manage repositories
+        </a>
         <input
           type="search"
           value={search}

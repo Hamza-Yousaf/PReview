@@ -35,6 +35,20 @@ test('searches repositories by name', async () => {
   expect(screen.getByText('No repositories match your search.')).toBeTruthy()
 })
 
+test('links to GitHub to manage repositories', async () => {
+  fakeApi(
+    Response.json({
+      repos: [{ full_name: 'octocat/api', private: true }],
+      install_url: installUrl,
+    }),
+  )
+
+  render(<ReposPage />)
+
+  const link = await screen.findByText('Manage repositories')
+  expect(link.getAttribute('href')).toBe(installUrl)
+})
+
 test('links to GitHub when there are no repositories', async () => {
   fakeApi(Response.json({ repos: [], install_url: installUrl }))
 
