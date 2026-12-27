@@ -4,7 +4,7 @@ from zipfile import ZipFile
 
 import httpx
 
-from fetch import download_code, get_commits
+from fetch import download_code, get_changed_files, get_commits
 
 API = "https://api.github.com/repos/octocat/hello"
 
@@ -41,18 +41,63 @@ def test_get_commits_from_fork(monkeypatch):
     assert get_commits("token", "octocat/hello", 1) == ("head", "split")
 
 
-def test_download_code(monkeypatch, tmp_path):
-    fake_download(monkeypatch, {"octocat-hello-abc/src/main.py": "print('hi')"})
+def test_get_changed_files(monkeypatch):
+    files = [
+        {"status": "modified", "filename": "main.py"},
+        {"status": "added", "filename": "new.py"},
+        {"status": "removed", "filename": "deleted.py"},
+        {
+            "status": "renamed",
+            "filename": "after.py",
+            "previous_filename": "before.py",
+        },
+    ]
+    monkeypatch.setattr(
+        "github.httpx.get", lambda url, **kwargs: httpx.Response(200, json=files)
+    )
 
-    code = download_code("token", "octocat/hello", "abc", tmp_path / "head")
+    assert get_changed_files("token", "octocat/hello", 1) == [
+        ("main.py", "main.py"),
+        (None, "new.py"),
+        ("deleted.py", None),
+        ("before.py", "after.py"),
+    ]
+
+
+def test_download_code(monkeypatch, tmp_path):
+    fake_download(
+        monkeypatch,
+        {
+            "octocat-hello-abc/main.py": "",
+            "octocat-hello-abc/src/main.py": "print('hi')",
+        },
+    )
+
+    code = download_code(
+        "token", "octocat/hello", "abc", ["src/main.py"], tmp_path / "head"
+    )
 
     assert (code / "src/main.py").read_text() == "print('hi')"
+    # Files that were not asked for are left out
+    assert not (code / "main.py").exists()
+
+
+def test_download_without_matching_files(monkeypatch, tmp_path):
+    fake_download(monkeypatch, {"code/main.py": ""})
+
+    code = download_code(
+        "token", "octocat/hello", "abc", ["missing.py"], tmp_path / "head"
+    )
+
+    assert list(code.iterdir()) == []
 
 
 def test_download_stays_in_folder(monkeypatch, tmp_path):
     fake_download(monkeypatch, {"code/main.py": "", "../../evil.py": ""})
 
-    download_code("token", "octocat/hello", "abc", tmp_path / "a" / "b")
+    download_code(
+        "token", "octocat/hello", "abc", ["../../evil.py"], tmp_path / "a" / "b"
+    )
 
     assert not (tmp_path / "evil.py").exists()
     assert (tmp_path / "a" / "b" / "evil.py").exists()
@@ -72,6 +117,8 @@ def test_download_link_is_not_logged(monkeypatch, tmp_path, caplog):
     monkeypatch.setattr("github.httpx.get", client.get)
     caplog.set_level(logging.DEBUG)
 
-    download_code("secret-token", "octocat/hello", "abc", tmp_path / "head")
+    download_code(
+        "secret-token", "octocat/hello", "abc", ["main.py"], tmp_path / "head"
+    )
 
     assert "secret" not in caplog.text

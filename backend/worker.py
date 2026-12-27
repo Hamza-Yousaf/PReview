@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from auth import get_access_token
 from database import SessionLocal
-from fetch import download_code
-from models import Analysis, User
+from fetch import download_code, get_changed_files
+from models import Analysis, Finding, User
 from semgrep_analyzer import run_semgrep
 
 REDIS_URL = os.environ["REDIS_URL"]
@@ -16,21 +16,39 @@ REDIS_URL = os.environ["REDIS_URL"]
 celery_app = Celery("worker", broker=REDIS_URL)
 
 
+def analyze_version(
+    access_token: str, repo: str, commit: str, files: list[str], folder: Path
+) -> list[Finding]:
+    """Analyze the given files as they were at a commit."""
+    # For example, a pull request that only adds files has none before it
+    if not files:
+        return []
+    return run_semgrep(download_code(access_token, repo, commit, files, folder))
+
+
 def analyze(db: Session, analysis: Analysis):
     user = db.get_one(User, analysis.user_id)
     access_token = get_access_token(user, db)
     repo = analysis.repo
+    changed_files = get_changed_files(access_token, repo, analysis.pull_number)
+    old_files = [old for old, new in changed_files if old]
+    new_files = [new for old, new in changed_files if new]
 
     # The folder is deleted at the end, even after an error.
     # The code in it is untrusted, so it must only be read and never run.
     with TemporaryDirectory() as folder:
-        head = download_code(
-            access_token, repo, analysis.head_commit, Path(folder, "head")
+        before = analyze_version(
+            access_token, repo, analysis.merge_base, old_files, Path(folder, "before")
         )
-        download_code(access_token, repo, analysis.merge_base, Path(folder, "base"))
-        for finding in run_semgrep(head):
-            finding.analysis_id = analysis.id
-            db.add(finding)
+        after = analyze_version(
+            access_token, repo, analysis.head_commit, new_files, Path(folder, "after")
+        )
+
+    # The two aren't matched up yet, so only the findings after are saved
+    print(f"Found {len(before)} problems before and {len(after)} after")
+    for finding in after:
+        finding.analysis_id = analysis.id
+        db.add(finding)
 
 
 @celery_app.task
