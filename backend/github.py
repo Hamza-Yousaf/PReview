@@ -1,11 +1,22 @@
+import logging
+from typing import Any
+
 import httpx
 from fastapi import HTTPException
 
+# httpx logs every URL, and download links can contain a token
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
-def get(access_token: str, url: str) -> httpx.Response:
-    """Send a request to the GitHub API, turning failures into clear errors."""
+
+def get(access_token: str, url: str, **options: Any) -> httpx.Response:
+    """Send a request to the GitHub API, turning failures into clear errors.
+
+    The options are passed on to httpx.
+    """
     try:
-        response = httpx.get(url, headers={"Authorization": f"Bearer {access_token}"})
+        response = httpx.get(
+            url, headers={"Authorization": f"Bearer {access_token}"}, **options
+        )
     except httpx.HTTPError:
         raise HTTPException(502, "Could not reach GitHub. Please try again.")
 
