@@ -40,7 +40,7 @@ services:
 
   worker:
     build: ./backend
-    command: uv run celery -A worker worker
+    command: uv run celery -A worker worker --concurrency 2
     depends_on:
       database:
         condition: service_healthy

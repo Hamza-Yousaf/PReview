@@ -32,17 +32,26 @@ def analysis(db, monkeypatch):
     )
     db.add(analysis)
     db.commit()
+    monkeypatch.setattr(
+        "worker.get_changed_files",
+        lambda *args: [
+            ("main.py", "main.py"),
+            (None, "added.py"),
+            ("deleted.py", None),
+            ("old_name.py", "new_name.py"),
+        ],
+    )
     assert analysis.status == "queued"
     return analysis
 
 
-def make_finding():
+def make_finding(file="main.py"):
     return Finding(
         rule="sql-injection",
         severity="High",
         category="Security",
         message="User input in a query",
-        file="main.py",
+        file=file,
         start_line=3,
         end_line=4,
         snippet="db.execute(query)",
@@ -52,17 +61,17 @@ def make_finding():
 def test_analysis_completes(db, monkeypatch, analysis):
     analysis_id = analysis.id
     downloads = []
+    analyzed = []
 
-    def download_code(access_token, repo, commit, folder):
+    def download_code(access_token, repo, commit, files, folder):
         assert db.get_one(Analysis, analysis_id).status == "running"
         folder.mkdir()
-        downloads.append((access_token, repo, commit, folder))
+        downloads.append((access_token, repo, commit, files, folder))
         return folder
 
     def run_semgrep(code):
-        # Only the pull request's version is analyzed for now
-        assert code.name == "head"
-        return [make_finding()]
+        analyzed.append(code.name)
+        return [make_finding(f"{code.name}.py")]
 
     monkeypatch.setattr("worker.download_code", download_code)
     monkeypatch.setattr("worker.run_semgrep", run_semgrep)
@@ -70,22 +79,42 @@ def test_analysis_completes(db, monkeypatch, analysis):
     worker.run_analysis(analysis_id)
 
     assert db.get_one(Analysis, analysis_id).status == "completed"
-    assert [download[:3] for download in downloads] == [
-        ("access-123", "octocat/hello", "head-sha"),
-        ("access-123", "octocat/hello", "base-sha"),
+    old_files = ["main.py", "deleted.py", "old_name.py"]
+    new_files = ["main.py", "added.py", "new_name.py"]
+    assert [download[:4] for download in downloads] == [
+        ("access-123", "octocat/hello", "base-sha", old_files),
+        ("access-123", "octocat/hello", "head-sha", new_files),
     ]
+    assert analyzed == ["before", "after"]
+    # Only the findings after the pull request are saved
     finding = db.scalars(select(Finding)).one()
     assert finding.analysis_id == analysis_id
-    assert finding.file == "main.py"
+    assert finding.file == "after.py"
     # The temporary files are gone
-    assert not downloads[0][3].parent.exists()
+    assert not downloads[0][4].parent.exists()
+
+
+def test_skips_a_version_without_files(db, monkeypatch, analysis):
+    commits = []
+
+    def download_code(access_token, repo, commit, files, folder):
+        commits.append(commit)
+        return folder
+
+    monkeypatch.setattr("worker.get_changed_files", lambda *args: [(None, "added.py")])
+    monkeypatch.setattr("worker.download_code", download_code)
+    monkeypatch.setattr("worker.run_semgrep", lambda code: [])
+
+    worker.run_analysis(analysis.id)
+
+    assert commits == ["head-sha"]
 
 
 def test_analysis_fails(db, monkeypatch, analysis):
     analysis_id = analysis.id
     folders = []
 
-    def download_code(access_token, repo, commit, folder):
+    def download_code(access_token, repo, commit, files, folder):
         folder.mkdir()
         (folder / "main.py").write_text("")
         folders.append(folder)
