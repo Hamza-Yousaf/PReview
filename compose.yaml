@@ -12,6 +12,9 @@ services:
       interval: 2s
       retries: 15
 
+  redis:
+    image: redis:8
+
   backend:
     build: ./backend
     ports:
@@ -19,17 +22,35 @@ services:
     depends_on:
       database:
         condition: service_healthy
+      redis:
+        condition: service_started
     env_file:
       - path: .env
         # Without the file, the backend starts and says which setting is missing
         required: false
     environment:
       DATABASE_URL: postgresql+psycopg://preview:preview@database:5432/preview
+      REDIS_URL: redis://redis:6379
       # File events from Windows and macOS hosts may not reach the container
       WATCHFILES_FORCE_POLLING: "true"
     volumes:
       - ./backend:/app
       # Keep the container's own dependencies instead of the host's
+      - /app/.venv
+
+  worker:
+    build: ./backend
+    command: uv run celery -A worker worker
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+psycopg://preview:preview@database:5432/preview
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - ./backend:/app
       - /app/.venv
 
   frontend:

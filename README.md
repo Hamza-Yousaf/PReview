@@ -41,7 +41,13 @@ docker compose up --build
 - API: http://localhost:8000/health
 - API docs: http://localhost:8000/docs
 
-Code changes reload automatically. After changing dependencies, rebuild with fresh dependency volumes:
+Code changes reload automatically, except in the worker. Restart it after changing backend code:
+
+```sh
+docker compose restart worker
+```
+
+After changing dependencies, rebuild with fresh dependency volumes:
 
 ```sh
 docker compose up --build --renew-anon-volumes
