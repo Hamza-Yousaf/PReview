@@ -2,3 +2,44 @@
 
 /* Apply dark: classes when <html> has the "dark" class */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Tailwind removes the default look of these elements, so Markdown needs its own */
+.markdown {
+  overflow-wrap: break-word;
+
+  p, ul, ol, pre, table, blockquote {
+    margin-bottom: 0.75rem;
+  }
+  h1, h2, h3, h4 {
+    margin: 1rem 0 0.5rem;
+    font-weight: 600;
+  }
+  ul, ol {
+    padding-left: 1.5rem;
+  }
+  ul {
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  .contains-task-list {
+    padding-left: 0;
+    list-style: none;
+  }
+  a {
+    text-decoration: underline;
+  }
+  pre, table {
+    display: block;
+    overflow-x: auto;
+  }
+  pre, th, td {
+    border: 1px solid gray;
+    padding: 0.5rem;
+  }
+  blockquote {
+    border-left: 3px solid gray;
+    padding-left: 0.75rem;
+  }
+}

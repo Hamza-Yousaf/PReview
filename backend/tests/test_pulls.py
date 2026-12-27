@@ -84,3 +84,50 @@ def test_deleted_author(client, monkeypatch):
     pulls = client.get("/repos/octocat/website/pulls").json()["pulls"]
 
     assert pulls[0]["author"] == "ghost"
+
+
+def test_pull_with_commits(client, monkeypatch):
+    path = "https://api.github.com/repos/octocat/website/pulls/5"
+    responses = {
+        path: {
+            **PULL,
+            "body": "Adds a **search** box",
+            "base": {"ref": "main"},
+            "html_url": "https://github.com/octocat/website/pull/5",
+        },
+        f"{path}/commits?per_page=100": [
+            {
+                "sha": "abc123",
+                "commit": {
+                    "message": "Add search box\n\nMore details",
+                    "author": {"name": "Octo Cat"},
+                },
+                "html_url": "https://github.com/octocat/website/commit/abc123",
+            }
+        ],
+    }
+    monkeypatch.setattr(
+        "github.httpx.get",
+        lambda url, **kwargs: httpx.Response(200, json=responses[url]),
+    )
+
+    response = client.get("/repos/octocat/website/pulls/5")
+
+    assert response.json() == {
+        "number": 5,
+        "title": "Add search",
+        "description": "Adds a **search** box",
+        "author": "octocat",
+        "branch": "search",
+        "base_branch": "main",
+        "status": "open",
+        "url": "https://github.com/octocat/website/pull/5",
+        "commits": [
+            {
+                "sha": "abc123",
+                "message": "Add search box",
+                "author": "Octo Cat",
+                "url": "https://github.com/octocat/website/commit/abc123",
+            }
+        ],
+    }

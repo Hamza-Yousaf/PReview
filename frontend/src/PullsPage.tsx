@@ -1,19 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
+import PullStatus, { type Status } from './PullStatus'
 
 type Pull = {
   number: number
   title: string
   author: string
   branch: string
-  status: 'open' | 'merged' | 'closed'
+  status: Status
   updated_at: string
-}
-
-const statusColors = {
-  open: 'text-green-700 dark:text-green-400',
-  merged: 'text-purple-700 dark:text-purple-400',
-  closed: 'text-red-700 dark:text-red-400',
 }
 
 function PullsPage() {
@@ -94,10 +89,10 @@ function PullList({ path, state, page }: { path: string; state: string; page: nu
           {pulls.map((pull) => (
             <li key={pull.number} className="px-4 py-3">
               <div className="flex justify-between gap-4">
-                <span>{pull.title}</span>
-                <span className={`text-sm capitalize ${statusColors[pull.status]}`}>
-                  {pull.status}
-                </span>
+                <Link to={`pulls/${pull.number}`} className="hover:underline">
+                  {pull.title}
+                </Link>
+                <PullStatus status={pull.status} />
               </div>
               <p className="text-sm break-words text-gray-600 dark:text-gray-400">
                 #{pull.number} by {pull.author} from {pull.branch}, updated{' '}

@@ -38,7 +38,8 @@ test('shows open pull requests by default', async () => {
   openPage('/repos/octocat/website')
 
   expect(screen.getByText('Loading...')).toBeTruthy()
-  expect(await screen.findByText('Add search')).toBeTruthy()
+  const link = await screen.findByText('Add search')
+  expect(link.getAttribute('href')).toBe('/repos/octocat/website/pulls/5')
   expect(screen.getByText(/#5 by octocat from search-branch, updated/)).toBeTruthy()
   expect(fetch.mock.lastCall?.[0]).toBe(
     'http://localhost:8000/repos/octocat/website/pulls?state=open&page=1',
