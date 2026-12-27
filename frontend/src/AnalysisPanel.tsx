@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
+import Findings from './Findings'
 
 type Analysis = {
   id: number
@@ -75,6 +76,10 @@ function AnalysisPanel() {
         </p>
       )}
       {error && <p role="alert">{error}</p>}
+      {analysis?.status === 'completed' && (
+        // The key gives each analysis its own list instead of reusing the old one
+        <Findings key={analysis.id} analysisId={analysis.id} />
+      )}
     </>
   )
 }

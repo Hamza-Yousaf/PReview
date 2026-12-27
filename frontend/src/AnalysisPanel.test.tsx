@@ -19,12 +19,19 @@ function analysis(status: string) {
 }
 
 // The latest analysis can be changed during a test
-async function openPanel(api: { latest: object | null; start?: () => Response }) {
+async function openPanel(api: {
+  latest: object | null
+  start?: () => Response
+  findings?: object[]
+}) {
   const fetch = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(
-    (_url, options) =>
-      Promise.resolve(
-        options.method === 'POST' ? api.start!() : Response.json(api.latest),
-      ),
+    (url, options) => {
+      if (options.method === 'POST') return Promise.resolve(api.start!())
+      if (url.endsWith('/findings')) {
+        return Promise.resolve(Response.json({ findings: api.findings ?? [] }))
+      }
+      return Promise.resolve(Response.json(api.latest))
+    },
   )
   vi.stubGlobal('fetch', fetch)
   render(
@@ -102,3 +109,37 @@ test('shows why an analysis could not start', async () => {
   expect(screen.getByRole('alert').textContent).toBe('Already being analyzed')
   expect(button().disabled).toBe(false)
 })
+
+test('shows findings only once the analysis is completed', async () => {
+  const api = {
+    latest: analysis('running'),
+    findings: [
+      {
+        id: 1,
+        severity: 'High',
+        category: 'Security',
+        message: 'User input in a query',
+        file: 'main.py',
+        start_line: 3,
+        end_line: 3,
+      },
+    ],
+  }
+  await openPanel(api)
+  expect(screen.queryByText('User input in a query')).toBeNull()
+
+  api.latest = analysis('completed')
+  await wait(2000)
+  await wait(0)
+
+  expect(screen.getByText('User input in a query')).toBeTruthy()
+})
+
+test.each([null, analysis('queued'), analysis('running'), analysis('failed')])(
+  'does not say nothing was found without a completed analysis',
+  async (latest) => {
+    await openPanel({ latest })
+
+    expect(screen.queryByText(/no problems/i)).toBeNull()
+  },
+)
