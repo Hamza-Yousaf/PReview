@@ -1,0 +1,17 @@
+rules:
+  - id: use-effect-async
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      An async effect returns a promise, but React expects a cleanup function or
+      nothing. Define the async function inside the effect and call it there.
+    metadata:
+      category: correctness
+    patterns:
+      - pattern-either:
+          - pattern: useEffect($FUNC, ...)
+          - pattern: React.useEffect($FUNC, ...)
+      # Patterns ignore the word async, so this checks the text
+      - metavariable-regex:
+          metavariable: $FUNC
+          regex: ^async\b

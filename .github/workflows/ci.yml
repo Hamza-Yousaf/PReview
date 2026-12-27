@@ -39,6 +39,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run mypy .
       - run: uv run pytest
+      - run: uv run semgrep scan --test rules
 
   frontend:
     runs-on: ubuntu-latest

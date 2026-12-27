@@ -1,0 +1,15 @@
+rules:
+  - id: foreach-async
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      forEach does not wait for async functions, so the code after it runs too
+      early and errors are lost. Use a for...of loop with await.
+    metadata:
+      category: correctness
+    patterns:
+      - pattern: $LIST.forEach($FUNC, ...)
+      # Patterns ignore the word async, so this checks the text
+      - metavariable-regex:
+          metavariable: $FUNC
+          regex: ^async\b
