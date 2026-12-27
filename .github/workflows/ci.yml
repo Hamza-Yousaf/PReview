@@ -27,7 +27,7 @@ jobs:
       GITHUB_CLIENT_ID: test
       GITHUB_CLIENT_SECRET: test
       SESSION_SECRET: test
-      # Must be 32 bytes in base64
+      # Must be 32 bytes in base64 (dummy value for testing)
       ENCRYPTION_KEY: dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdC0=
     steps:
       - uses: actions/checkout@v7

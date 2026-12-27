@@ -15,6 +15,9 @@ class User(Base):
     username: Mapped[str]
     name: Mapped[str | None]
     avatar_url: Mapped[str]
-    encrypted_access_token: Mapped[str]
-    encrypted_refresh_token: Mapped[str]
-    access_token_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # These three are empty when the user is logged out
+    encrypted_access_token: Mapped[str | None]
+    encrypted_refresh_token: Mapped[str | None]
+    access_token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )

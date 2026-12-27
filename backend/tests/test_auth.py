@@ -1,13 +1,15 @@
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
-from database import Base, get_db
+from auth import get_access_token
+from database import Base, engine, get_db
 from encryption import decrypt
 from main import app
 from models import User
@@ -27,17 +29,16 @@ PROFILE = {
 
 @pytest.fixture
 def db():
-    # A temporary database, so tests never touch real users
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
-    with Session(engine) as session:
-        app.dependency_overrides[get_db] = lambda: session
-        yield session
-    app.dependency_overrides.clear()
+    # Tests use their own empty tables, and everything is rolled back at the end
+    with engine.connect() as connection:
+        connection.execute(text("CREATE SCHEMA test"))
+        connection.execute(text("SET search_path TO test"))
+        Base.metadata.create_all(connection)
+        with Session(connection, join_transaction_mode="create_savepoint") as session:
+            app.dependency_overrides[get_db] = lambda: session
+            yield session
+        app.dependency_overrides.clear()
+        connection.rollback()
 
 
 @pytest.fixture
@@ -63,6 +64,13 @@ def start_login(client):
     return parse_qs(url.query)["state"][0]
 
 
+def log_in(client, db, monkeypatch):
+    fake_github(monkeypatch, TOKENS)
+    state = start_login(client)
+    client.get("/auth/callback", params={"code": "abc", "state": state})
+    return db.scalars(select(User)).one()
+
+
 def test_login(client, db, monkeypatch):
     fake_github(monkeypatch, TOKENS)
     state = start_login(client)
@@ -78,11 +86,7 @@ def test_login(client, db, monkeypatch):
 
 
 def test_tokens_are_encrypted(client, db, monkeypatch):
-    fake_github(monkeypatch, TOKENS)
-    state = start_login(client)
-    client.get("/auth/callback", params={"code": "abc", "state": state})
-
-    user = db.scalars(select(User)).one()
+    user = log_in(client, db, monkeypatch)
 
     assert "access-123" not in user.encrypted_access_token
     assert "refresh-123" not in user.encrypted_refresh_token
@@ -134,4 +138,57 @@ def test_github_rejects_the_code(client, monkeypatch):
     response = client.get("/auth/callback", params={"code": "abc", "state": state})
 
     assert response.status_code == 502
+    assert client.get("/auth/me").status_code == 401
+
+
+def test_logout(client, db, monkeypatch):
+    user = log_in(client, db, monkeypatch)
+    old_cookie = client.cookies["session"]
+
+    response = client.post("/auth/logout")
+
+    assert response.status_code == 204
+    assert "session" not in client.cookies
+    assert user.encrypted_access_token is None
+    assert user.encrypted_refresh_token is None
+    # A copy of the old cookie no longer works either
+    client.cookies.set("session", old_cookie)
+    assert client.get("/auth/me").status_code == 401
+
+
+def test_logout_needs_a_session(client):
+    assert client.post("/auth/logout").status_code == 401
+
+
+def test_valid_token_is_not_refreshed(client, db, monkeypatch):
+    user = log_in(client, db, monkeypatch)
+    fake_github(monkeypatch, {**TOKENS, "access_token": "new-access"})
+
+    assert get_access_token(user, db) == "access-123"
+
+
+def test_expired_token_is_refreshed(client, db, monkeypatch):
+    user = log_in(client, db, monkeypatch)
+    user.access_token_expires_at = datetime.now(UTC) - timedelta(hours=1)
+    db.commit()
+    fake_github(
+        monkeypatch,
+        {**TOKENS, "access_token": "new-access", "refresh_token": "new-refresh"},
+    )
+
+    assert get_access_token(user, db) == "new-access"
+    assert decrypt(user.encrypted_refresh_token) == "new-refresh"
+    assert user.access_token_expires_at > datetime.now(UTC) + timedelta(hours=7)
+
+
+def test_refused_refresh_logs_the_user_out(client, db, monkeypatch):
+    user = log_in(client, db, monkeypatch)
+    user.access_token_expires_at = datetime.now(UTC) - timedelta(hours=1)
+    db.commit()
+    fake_github(monkeypatch, {"error": "bad_refresh_token"})
+
+    with pytest.raises(HTTPException) as error:
+        get_access_token(user, db)
+
+    assert error.value.status_code == 401
     assert client.get("/auth/me").status_code == 401

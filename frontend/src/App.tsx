@@ -1,21 +1,53 @@
 import { useEffect, useState } from 'react'
-import Login from './Login'
+import LoginPage from './LoginPage'
 import StatusPage from './StatusPage'
+import UserMenu, { type User } from './UserMenu'
 
 function App() {
   const [dark, setDark] = useState(localStorage.getItem('theme') === 'dark')
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [apiDown, setApiDown] = useState(false)
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
 
+  useEffect(() => {
+    // The session cookie is only sent to the API with this option
+    fetch('http://localhost:8000/auth/me', { credentials: 'include' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => setUser(data))
+      .catch(() => setApiDown(true))
+      .finally(() => setLoading(false))
+  }, [])
+
+  function logOut() {
+    fetch('http://localhost:8000/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+    })
+      .then((response) => {
+        // 401 means the session had already ended
+        if (response.ok || response.status === 401) setUser(null)
+      })
+      .catch(() => setApiDown(true))
+  }
+
+  function page() {
+    if (loading) return <p>Loading...</p>
+    if (apiDown) return <p>Could not reach the API. Check that it is running.</p>
+    if (!user) return <LoginPage />
+    return <StatusPage />
+  }
+
   return (
     <div className="min-h-screen bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100">
       <header className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">
         <span className="text-lg font-semibold">PReview</span>
         <div className="flex items-center gap-4">
-          <Login />
+          {user && <UserMenu user={user} onLogOut={logOut} />}
           <button
             type="button"
             onClick={() => setDark(!dark)}
@@ -26,7 +58,7 @@ function App() {
         </div>
       </header>
       <main className="mx-auto max-w-2xl p-6">
-        <StatusPage />
+        {page()}
       </main>
     </div>
   )
