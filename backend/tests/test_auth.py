@@ -5,11 +5,9 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
-from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 from auth import get_access_token
-from database import Base, engine, get_db
 from encryption import decrypt
 from main import app
 from models import User
@@ -25,20 +23,6 @@ PROFILE = {
     "name": "Octo Cat",
     "avatar_url": "https://example.com/octocat.png",
 }
-
-
-@pytest.fixture
-def db():
-    # Tests use their own empty tables, and everything is rolled back at the end
-    with engine.connect() as connection:
-        connection.execute(text("CREATE SCHEMA test"))
-        connection.execute(text("SET search_path TO test"))
-        Base.metadata.create_all(connection)
-        with Session(connection, join_transaction_mode="create_savepoint") as session:
-            app.dependency_overrides[get_db] = lambda: session
-            yield session
-        app.dependency_overrides.clear()
-        connection.rollback()
 
 
 @pytest.fixture

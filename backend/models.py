@@ -21,3 +21,11 @@ class User(Base):
     access_token_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
+
+
+class Analysis(Base):
+    __tablename__ = "analyses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # queued, running, completed or failed
+    status: Mapped[str] = mapped_column(default="queued")

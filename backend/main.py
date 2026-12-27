@@ -2,6 +2,8 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from redis import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -12,8 +14,10 @@ import pulls
 import repos
 from database import get_db
 from settings import FRONTEND_URL, SESSION_SECRET
+from worker import REDIS_URL, celery_app
 
 app = FastAPI()
+redis_client = Redis.from_url(REDIS_URL)
 
 app.add_middleware(
     CORSMiddleware,
@@ -36,4 +40,15 @@ def health(db: Annotated[Session, Depends(get_db)]):
         database = "ok"
     except SQLAlchemyError:
         database = "error"
-    return {"api": "ok", "database": database}
+
+    try:
+        redis_client.ping()
+        redis = "ok"
+        # Returns a reply from each running worker
+        worker = "ok" if celery_app.control.ping() else "error"
+    except RedisError:
+        redis = "error"
+        # The worker can only be reached through Redis
+        worker = "error"
+
+    return {"api": "ok", "database": database, "redis": redis, "worker": worker}
