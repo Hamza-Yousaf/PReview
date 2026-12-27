@@ -69,7 +69,7 @@ function App() {
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-2xl p-6">
+      <main className="mx-auto max-w-4xl p-6">
         {page()}
       </main>
     </div>

@@ -25,8 +25,12 @@ const pull = {
 }
 
 function openPage(data: object, status = 200) {
-  const fetch = vi.fn<(url: string) => Promise<Response>>(() =>
-    Promise.resolve(Response.json(data, { status })),
+  const fetch = vi.fn<(url: string) => Promise<Response>>((url) =>
+    Promise.resolve(
+      url.endsWith('/files')
+        ? Response.json({ files: [] })
+        : Response.json(data, { status }),
+    ),
   )
   vi.stubGlobal('fetch', fetch)
   render(
@@ -50,7 +54,8 @@ test('shows the details and commits', async () => {
     pull.commits[0].url,
   )
   expect(screen.getByText('abcdef1 by Octo Cat')).toBeTruthy()
-  expect(fetch.mock.lastCall?.[0]).toBe(
+  expect(await screen.findByText('No files changed.')).toBeTruthy()
+  expect(fetch.mock.calls[0][0]).toBe(
     'http://localhost:8000/repos/octocat/website/pulls/5',
   )
 })

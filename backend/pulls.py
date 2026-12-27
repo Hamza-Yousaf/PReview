@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 
 import github
 from auth import get_access_token
+from diff import parse_patch
 
 router = APIRouter()
 
@@ -77,4 +78,29 @@ def get_pull(
             }
             for commit in commits
         ],
+    }
+
+
+@router.get("/repos/{owner}/{name}/pulls/{number}/files")
+def list_files(
+    owner: str,
+    name: str,
+    number: int,
+    access_token: Annotated[str, Depends(get_access_token)],
+):
+    # GitHub returns at most 3000 files here
+    files = github.get_all(access_token, f"/repos/{owner}/{name}/pulls/{number}/files")
+    return {
+        "files": [
+            {
+                "name": file["filename"],
+                "old_name": file.get("previous_filename"),
+                "status": "deleted" if file["status"] == "removed" else file["status"],
+                "additions": file["additions"],
+                "deletions": file["deletions"],
+                # GitHub gives no patch for binary files and very large changes
+                "lines": parse_patch(file["patch"]) if "patch" in file else None,
+            }
+            for file in files
+        ]
     }

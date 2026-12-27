@@ -131,3 +131,44 @@ def test_pull_with_commits(client, monkeypatch):
             }
         ],
     }
+
+
+def test_changed_files(client, monkeypatch):
+    counts = {"additions": 0, "deletions": 0}
+    urls = fake_github(
+        monkeypatch,
+        [
+            {
+                "filename": "new.py",
+                "status": "added",
+                "additions": 1,
+                "deletions": 0,
+                "patch": "@@ -0,0 +1 @@\n+hello",
+            },
+            {"filename": "logo.png", "status": "removed", **counts},
+            {
+                "filename": "b.py",
+                "previous_filename": "a.py",
+                "status": "renamed",
+                **counts,
+            },
+        ],
+    )
+
+    files = client.get("/repos/octocat/website/pulls/5/files").json()["files"]
+
+    assert urls[0].path == "/repos/octocat/website/pulls/5/files"
+    assert files[0] == {
+        "name": "new.py",
+        "old_name": None,
+        "status": "added",
+        "additions": 1,
+        "deletions": 0,
+        "lines": [
+            {"type": "header", "old": None, "new": None, "text": "@@ -0,0 +1 @@"},
+            {"type": "added", "old": None, "new": 1, "text": "hello"},
+        ],
+    }
+    assert files[1]["status"] == "deleted"
+    assert files[1]["lines"] is None
+    assert files[2]["old_name"] == "a.py"
