@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
+import analyses
 import auth
 import pulls
 import repos
@@ -31,6 +32,7 @@ app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET)
 app.include_router(auth.router)
 app.include_router(repos.router)
 app.include_router(pulls.router)
+app.include_router(analyses.router)
 
 
 @app.get("/health")

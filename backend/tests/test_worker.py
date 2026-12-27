@@ -11,7 +11,6 @@ from models import Analysis, User
 def analysis(db, monkeypatch):
     # The job uses the test database instead of opening its own connection
     monkeypatch.setattr("worker.SessionLocal", lambda: db)
-    monkeypatch.setattr("worker.get_commits", lambda *args: ("head-sha", "base-sha"))
     user = User(
         github_id=1,
         username="octocat",
@@ -22,7 +21,13 @@ def analysis(db, monkeypatch):
     )
     db.add(user)
     db.flush()
-    analysis = Analysis(user_id=user.id, repo="octocat/hello", pull_number=1)
+    analysis = Analysis(
+        user_id=user.id,
+        repo="octocat/hello",
+        pull_number=1,
+        head_commit="head-sha",
+        merge_base="base-sha",
+    )
     db.add(analysis)
     db.commit()
     assert analysis.status == "queued"
@@ -42,10 +47,7 @@ def test_analysis_completes(db, monkeypatch, analysis):
 
     worker.run_analysis(analysis_id)
 
-    analysis = db.get_one(Analysis, analysis_id)
-    assert analysis.status == "completed"
-    assert analysis.head_commit == "head-sha"
-    assert analysis.merge_base == "base-sha"
+    assert db.get_one(Analysis, analysis_id).status == "completed"
     assert [download[:3] for download in downloads] == [
         ("access-123", "octocat/hello", "head-sha"),
         ("access-123", "octocat/hello", "base-sha"),
