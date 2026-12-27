@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Markdown from 'react-markdown'
 import { Link, useParams } from 'react-router'
 import remarkGfm from 'remark-gfm'
+import ChangedFiles from './ChangedFiles'
 import PullStatus, { type Status } from './PullStatus'
 
 type Commit = {
@@ -91,6 +92,9 @@ function PullDetails({ pull }: { pull: Pull }) {
           </li>
         ))}
       </ul>
+
+      <h2 className="mt-6 mb-2 text-lg font-semibold">Changed files</h2>
+      <ChangedFiles />
     </>
   )
 }
