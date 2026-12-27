@@ -24,6 +24,7 @@ jobs:
     env:
       DATABASE_URL: postgresql+psycopg://preview:preview@localhost:5432/preview
       # The tests never contact GitHub, so any value works
+      GITHUB_APP_SLUG: test
       GITHUB_CLIENT_ID: test
       GITHUB_CLIENT_SECRET: test
       SESSION_SECRET: test

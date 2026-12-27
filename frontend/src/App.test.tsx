@@ -22,7 +22,7 @@ function fakeApi(loggedIn: boolean) {
       if (url.endsWith('/auth/logout')) {
         return Promise.resolve(new Response(null, { status: 204 }))
       }
-      return Promise.resolve(Response.json({ api: 'ok', database: 'ok' }))
+      return Promise.resolve(Response.json({ repos: [], install_url: '' }))
     }),
   )
 }
@@ -34,16 +34,16 @@ test('shows only the login page when logged out', async () => {
 
   const link = await screen.findByText('Log in with GitHub')
   expect(link.getAttribute('href')).toBe('http://localhost:8000/auth/login')
-  expect(screen.queryByText('Status')).toBeNull()
+  expect(screen.queryByText('Repositories')).toBeNull()
 })
 
-test('shows the user and the status page when logged in', async () => {
+test('shows the user and the repos page when logged in', async () => {
   fakeApi(true)
 
   render(<App />)
 
   expect(await screen.findByText('Octo Cat')).toBeTruthy()
-  expect(await screen.findByText('Status')).toBeTruthy()
+  expect(await screen.findByText('Repositories')).toBeTruthy()
 })
 
 test('returns to the login page after logging out', async () => {

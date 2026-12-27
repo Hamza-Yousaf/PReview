@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import LoginPage from './LoginPage'
-import StatusPage from './StatusPage'
+import ReposPage from './ReposPage'
 import UserMenu, { type User } from './UserMenu'
 
 function App() {
@@ -39,7 +39,7 @@ function App() {
     if (loading) return <p>Loading...</p>
     if (apiDown) return <p>Could not reach the API. Check that it is running.</p>
     if (!user) return <LoginPage />
-    return <StatusPage />
+    return <ReposPage />
   }
 
   return (
