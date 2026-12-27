@@ -21,7 +21,7 @@ PReview uses your own GitHub App to read your repositories.
 4. Under **Webhook**, clear **Active**.
 5. Under **Repository permissions**, set **Contents** and **Pull requests** to **Read-only**. GitHub sets **Metadata** to read-only itself.
 6. Create the app, then go to **Credentials and Generate a new client secret**.
-7. Copy `.env.example` to a new file named `.env`, and fill in the client ID and client secret.
+7. Copy `.env.example` to a new file named `.env`, and fill in the app slug, client ID and client secret. The slug is the last part of the app's public link, `https://github.com/apps/<slug>`.
 8. Run this command twice to generate two keys. Use one for `ENCRYPTION_KEY` and the other for `SESSION_SECRET`.
 
    ```sh
