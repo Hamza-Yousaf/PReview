@@ -36,6 +36,7 @@ def test_get_all_follows_pages(monkeypatch):
         (403, "You have exceeded a secondary rate limit.", 429),
         (429, "Too many requests", 429),
         (403, "Resource not accessible by integration", 502),
+        (404, "Not Found", 404),
         (500, "Server error", 502),
     ],
 )

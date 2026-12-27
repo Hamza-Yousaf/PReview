@@ -1,0 +1,86 @@
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from auth import get_access_token
+from main import app
+
+PULL = {
+    "number": 5,
+    "title": "Add search",
+    "user": {"login": "octocat"},
+    "head": {"ref": "search"},
+    "state": "open",
+    "merged_at": None,
+    "updated_at": "2026-01-02T00:00:00Z",
+}
+
+
+@pytest.fixture
+def client():
+    app.dependency_overrides[get_access_token] = lambda: "token"
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def fake_github(monkeypatch, pulls, headers=None):
+    urls = []
+
+    def get(url, **kwargs):
+        urls.append(httpx.URL(url))
+        return httpx.Response(200, json=pulls, headers=headers)
+
+    monkeypatch.setattr("github.httpx.get", get)
+    return urls
+
+
+def test_open_pulls_by_default(client, monkeypatch):
+    urls = fake_github(monkeypatch, [PULL])
+
+    response = client.get("/repos/octocat/website/pulls")
+
+    assert response.json() == {
+        "pulls": [
+            {
+                "number": 5,
+                "title": "Add search",
+                "author": "octocat",
+                "branch": "search",
+                "status": "open",
+                "updated_at": "2026-01-02T00:00:00Z",
+            }
+        ],
+        "has_next": False,
+    }
+    assert urls[0].path == "/repos/octocat/website/pulls"
+    assert urls[0].params["state"] == "open"
+    assert urls[0].params["page"] == "1"
+
+
+def test_filter_and_page_are_sent_to_github(client, monkeypatch):
+    next_link = '<https://api.github.com/next>; rel="next"'
+    urls = fake_github(monkeypatch, [], {"Link": next_link})
+
+    response = client.get("/repos/octocat/website/pulls?state=closed&page=2")
+
+    assert response.json()["has_next"] is True
+    assert urls[0].params["state"] == "closed"
+    assert urls[0].params["page"] == "2"
+
+
+def test_merged_and_closed_are_told_apart(client, monkeypatch):
+    closed = {**PULL, "state": "closed"}
+    merged = {**closed, "merged_at": "2026-01-02T00:00:00Z"}
+    fake_github(monkeypatch, [merged, closed])
+
+    pulls = client.get("/repos/octocat/website/pulls?state=closed").json()["pulls"]
+
+    assert [pull["status"] for pull in pulls] == ["merged", "closed"]
+
+
+def test_deleted_author(client, monkeypatch):
+    fake_github(monkeypatch, [{**PULL, "user": None}])
+
+    pulls = client.get("/repos/octocat/website/pulls").json()["pulls"]
+
+    assert pulls[0]["author"] == "ghost"

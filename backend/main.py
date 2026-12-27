@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 import auth
+import pulls
 import repos
 from database import get_db
 from settings import FRONTEND_URL, SESSION_SECRET
@@ -25,6 +26,7 @@ app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET)
 
 app.include_router(auth.router)
 app.include_router(repos.router)
+app.include_router(pulls.router)
 
 
 @app.get("/health")
