@@ -123,6 +123,7 @@ test('shows findings only once the analysis is completed', async () => {
         start_line: 3,
         end_line: 3,
         introduced: true,
+        other_messages: [],
       },
     ],
   }

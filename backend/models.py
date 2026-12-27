@@ -1,9 +1,12 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, text
+from sqlalchemy import ARRAY, BigInteger, DateTime, ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
+
+# Most serious first
+SEVERITIES = ["Critical", "High", "Medium", "Low"]
 
 
 class User(Base):
@@ -62,6 +65,11 @@ class Finding(Base):
     # Security, Bug, Complexity or Dependency
     category: Mapped[str]
     message: Mapped[str]
+    # From less serious rules that reported the same problem.
+    # The default fills in findings saved before this was added
+    other_messages: Mapped[list[str]] = mapped_column(
+        ARRAY(String), server_default="{}"
+    )
     file: Mapped[str]
     start_line: Mapped[int]
     end_line: Mapped[int]

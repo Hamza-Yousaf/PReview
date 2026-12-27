@@ -39,6 +39,7 @@ def add_finding(db, analysis, severity="High", file="main.py", line=1, introduce
         end_line=line + 1,
         snippet="db.execute(query)",
         introduced=introduced,
+        other_messages=["Unsafe SQL"],
     )
     db.add(finding)
     db.commit()
@@ -75,6 +76,7 @@ def test_returns_findings(client, db, user):
                 "start_line": 3,
                 "end_line": 4,
                 "introduced": True,
+                "other_messages": ["Unsafe SQL"],
             }
         ]
     }

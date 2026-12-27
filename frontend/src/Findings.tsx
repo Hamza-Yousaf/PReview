@@ -5,6 +5,8 @@ type Finding = {
   severity: 'Critical' | 'High' | 'Medium' | 'Low'
   category: string
   message: string
+  // From other rules that reported the same problem
+  other_messages: string[]
   file: string
   start_line: number
   end_line: number
@@ -96,8 +98,22 @@ function FindingList({ findings }: { findings: Finding[] }) {
             {finding.category}
           </p>
           <p>{finding.message}</p>
+          {finding.other_messages.length > 0 && (
+            <details className="my-1 text-sm">
+              <summary className="cursor-pointer">
+                {finding.other_messages.length} more{' '}
+                {finding.other_messages.length === 1 ? 'message' : 'messages'}
+              </summary>
+              <ul className="mt-1 list-disc space-y-1 pl-6">
+                {finding.other_messages.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           <p className="font-mono text-sm text-gray-600 dark:text-gray-400">
             {finding.file}:{finding.start_line}
+            {finding.end_line > finding.start_line && `-${finding.end_line}`}
           </p>
         </li>
       ))}

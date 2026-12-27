@@ -20,6 +20,7 @@ function finding(
     start_line: 7,
     end_line: 9,
     introduced,
+    other_messages: [] as string[],
   }
 }
 
@@ -83,6 +84,62 @@ test('shows introduced findings first and collapses existing ones', async () => 
     true,
     true,
   ])
+})
+
+test('keeps the messages of other rules behind a toggle', async () => {
+  openFindings(async () =>
+    Response.json({
+      findings: [
+        {
+          ...finding(1, 'High', 'Security', 'a.py'),
+          other_messages: ['Second message', 'Third message'],
+        },
+      ],
+    }),
+  )
+
+  const toggle = (await screen.findByText('2 more messages')).closest('details')!
+  expect(toggle.open).toBe(false)
+  expect(toggle.textContent).toContain('Second message')
+  expect(toggle.textContent).toContain('Third message')
+  expect(toggle.contains(screen.getByText('Problem 1'))).toBe(false)
+  // The other messages do not count as findings
+  expect(screen.getByText('Introduced (1)')).toBeTruthy()
+})
+
+test('uses the singular for one other message', async () => {
+  openFindings(async () =>
+    Response.json({
+      findings: [
+        { ...finding(1, 'High', 'Security', 'a.py'), other_messages: ['Second'] },
+      ],
+    }),
+  )
+
+  expect(await screen.findByText('1 more message')).toBeTruthy()
+})
+
+test('has no toggle without other messages', async () => {
+  openFindings(async () =>
+    Response.json({ findings: [finding(1, 'High', 'Security', 'a.py')] }),
+  )
+
+  await screen.findByText('Problem 1')
+  expect(screen.queryByText(/more message/)).toBeNull()
+})
+
+test('shows the last line only when there are several', async () => {
+  openFindings(async () =>
+    Response.json({
+      findings: [
+        finding(1, 'High', 'Security', 'a.py'),
+        { ...finding(2, 'High', 'Security', 'b.py'), end_line: 7 },
+      ],
+    }),
+  )
+
+  expect(await screen.findByText('a.py:7-9')).toBeTruthy()
+  expect(screen.getByText('b.py:7')).toBeTruthy()
 })
 
 test('says so when every problem was already there', async () => {
