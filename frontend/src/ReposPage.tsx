@@ -38,8 +38,7 @@ function ReposPage() {
       return (
         <>
           <p className="mb-6">
-            PReview can't read any repositories yet. Choose which ones to share on GitHub,
-            then come back and reload this page.
+            PReview can't read any repositories yet. Choose which ones to share on GitHub.
           </p>
           <a
             href={installUrl}
