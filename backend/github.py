@@ -24,13 +24,17 @@ def get(access_token: str, url: str) -> httpx.Response:
     return response
 
 
-def get_all(access_token: str, path: str, key: str) -> list[dict]:
-    """Get every page of a list. The key is the field that holds the items."""
+def get_all(access_token: str, path: str, key: str | None = None) -> list[dict]:
+    """Get every page of a list.
+
+    The key is the field that holds the items, if they are inside one.
+    """
     items = []
     url: str | None = f"https://api.github.com{path}?per_page=100"
     while url:
         response = get(access_token, url)
-        items += response.json()[key]
+        data = response.json()
+        items += data[key] if key else data
         # GitHub links to the next page until the last one
         url = response.links.get("next", {}).get("url")
     return items

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Route, Routes } from 'react-router'
 import LoginPage from './LoginPage'
+import PullPage from './PullPage'
 import PullsPage from './PullsPage'
 import ReposPage from './ReposPage'
 import UserMenu, { type User } from './UserMenu'
@@ -45,6 +46,7 @@ function App() {
       <Routes>
         <Route path="/" element={<ReposPage />} />
         <Route path="/repos/:owner/:name" element={<PullsPage />} />
+        <Route path="/repos/:owner/:name/pulls/:number" element={<PullPage />} />
         <Route path="*" element={<p>Page not found.</p>} />
       </Routes>
     )
