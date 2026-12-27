@@ -1,48 +1,9 @@
-from datetime import UTC, datetime, timedelta
-
 import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 import worker
-from encryption import encrypt
-from models import Analysis, Finding, User
-
-
-@pytest.fixture
-def analysis(db, monkeypatch):
-    # The job uses the test database instead of opening its own connection
-    monkeypatch.setattr("worker.SessionLocal", lambda: db)
-    user = User(
-        github_id=1,
-        username="octocat",
-        avatar_url="https://example.com/octocat.png",
-        encrypted_access_token=encrypt("access-123"),
-        encrypted_refresh_token=encrypt("refresh-123"),
-        access_token_expires_at=datetime.now(UTC) + timedelta(hours=1),
-    )
-    db.add(user)
-    db.flush()
-    analysis = Analysis(
-        user_id=user.id,
-        repo="octocat/hello",
-        pull_number=1,
-        head_commit="head-sha",
-        merge_base="base-sha",
-    )
-    db.add(analysis)
-    db.commit()
-    monkeypatch.setattr(
-        "worker.get_changed_files",
-        lambda *args: [
-            ("main.py", "main.py"),
-            (None, "added.py"),
-            ("deleted.py", None),
-            ("old_name.py", "new_name.py"),
-        ],
-    )
-    assert analysis.status == "queued"
-    return analysis
+from models import Analysis, Finding
 
 
 def make_finding(file="main.py"):
@@ -66,6 +27,7 @@ def test_analysis_completes(db, monkeypatch, analysis):
     def download_code(access_token, repo, commit, files, folder):
         assert db.get_one(Analysis, analysis_id).status == "running"
         folder.mkdir()
+        (folder / f"{folder.name}.py").write_text("")
         downloads.append((access_token, repo, commit, files, folder))
         return folder
 
@@ -135,7 +97,12 @@ def test_analysis_fails_when_findings_cannot_be_saved(db, monkeypatch, analysis)
     # The database requires a message
     bad_finding.message = None
 
-    monkeypatch.setattr("worker.download_code", lambda *args: args[-1])
+    def download_code(access_token, repo, commit, files, folder):
+        folder.mkdir()
+        (folder / "main.py").write_text("")
+        return folder
+
+    monkeypatch.setattr("worker.download_code", download_code)
     monkeypatch.setattr("worker.run_semgrep", lambda code: [make_finding(), bad_finding])
 
     with pytest.raises(IntegrityError):

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from auth import get_access_token
 from database import SessionLocal
 from fetch import download_code, get_changed_files
+from matching import get_fingerprint, mark_introduced
 from models import Analysis, Finding, User
 from semgrep_analyzer import run_semgrep
 
@@ -17,13 +18,27 @@ celery_app = Celery("worker", broker=REDIS_URL)
 
 
 def analyze_version(
-    access_token: str, repo: str, commit: str, files: list[str], folder: Path
+    access_token: str,
+    repo: str,
+    commit: str,
+    files: list[str],
+    renames: dict[str, str],
+    folder: Path,
 ) -> list[Finding]:
-    """Analyze the given files as they were at a commit."""
+    """Analyze the given files as they were at a commit.
+
+    The renames give the new name of each file that is renamed later.
+    """
     # For example, a pull request that only adds files has none before it
     if not files:
         return []
-    return run_semgrep(download_code(access_token, repo, commit, files, folder))
+    code = download_code(access_token, repo, commit, files, folder)
+    findings = run_semgrep(code)
+    for finding in findings:
+        # Using the new name in both versions lets renamed files match
+        file = renames.get(finding.file, finding.file)
+        finding.fingerprint = get_fingerprint(finding, code, file)
+    return findings
 
 
 def analyze(db: Session, analysis: Analysis):
@@ -33,19 +48,29 @@ def analyze(db: Session, analysis: Analysis):
     changed_files = get_changed_files(access_token, repo, analysis.pull_number)
     old_files = [old for old, new in changed_files if old]
     new_files = [new for old, new in changed_files if new]
+    renames = {old: new for old, new in changed_files if old and new}
 
     # The folder is deleted at the end, even after an error.
     # The code in it is untrusted, so it must only be read and never run.
     with TemporaryDirectory() as folder:
         before = analyze_version(
-            access_token, repo, analysis.merge_base, old_files, Path(folder, "before")
+            access_token,
+            repo,
+            analysis.merge_base,
+            old_files,
+            renames,
+            Path(folder, "before"),
         )
         after = analyze_version(
-            access_token, repo, analysis.head_commit, new_files, Path(folder, "after")
+            access_token,
+            repo,
+            analysis.head_commit,
+            new_files,
+            {},
+            Path(folder, "after"),
         )
 
-    # The two aren't matched up yet, so only the findings after are saved
-    print(f"Found {len(before)} problems before and {len(after)} after")
+    mark_introduced(before, after)
     for finding in after:
         finding.analysis_id = analysis.id
         db.add(finding)

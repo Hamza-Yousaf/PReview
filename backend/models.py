@@ -67,3 +67,8 @@ class Finding(Base):
     end_line: Mapped[int]
     # The code on those lines
     snippet: Mapped[str]
+    # These two are empty for findings saved before matching was added.
+    # The same problem has the same fingerprint in every version of the code
+    fingerprint: Mapped[str | None]
+    # Whether the pull request caused it
+    introduced: Mapped[bool | None]
