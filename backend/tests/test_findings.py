@@ -27,7 +27,7 @@ def add_analysis(db, user, pull_number=1):
     return analysis
 
 
-def add_finding(db, analysis, severity="High", file="main.py", line=1):
+def add_finding(db, analysis, severity="High", file="main.py", line=1, introduced=True):
     finding = Finding(
         analysis_id=analysis.id,
         rule="sql-injection",
@@ -38,6 +38,7 @@ def add_finding(db, analysis, severity="High", file="main.py", line=1):
         start_line=line,
         end_line=line + 1,
         snippet="db.execute(query)",
+        introduced=introduced,
     )
     db.add(finding)
     db.commit()
@@ -73,9 +74,21 @@ def test_returns_findings(client, db, user):
                 "file": "main.py",
                 "start_line": 3,
                 "end_line": 4,
+                "introduced": True,
             }
         ]
     }
+
+
+# Findings saved before matching was added belong to neither group
+@pytest.mark.parametrize("introduced", [True, False, None])
+def test_returns_the_group(client, db, user, introduced):
+    analysis = add_analysis(db, user)
+    add_finding(db, analysis, introduced=introduced)
+
+    [finding] = client.get(f"/analyses/{analysis.id}/findings").json()["findings"]
+
+    assert finding["introduced"] is introduced
 
 
 def test_most_serious_first(client, db, user):

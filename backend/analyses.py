@@ -27,6 +27,8 @@ class FindingResponse(BaseModel):
     file: str
     start_line: int
     end_line: int
+    # Empty for findings saved before matching was added
+    introduced: bool | None
 
 
 class FindingsResponse(BaseModel):

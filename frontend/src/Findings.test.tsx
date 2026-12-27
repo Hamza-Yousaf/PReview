@@ -4,7 +4,13 @@ import Findings from './Findings'
 
 afterEach(cleanup)
 
-function finding(id: number, severity: string, category: string, file: string) {
+function finding(
+  id: number,
+  severity: string,
+  category: string,
+  file: string,
+  introduced: boolean | null = true,
+) {
   return {
     id,
     severity,
@@ -13,6 +19,7 @@ function finding(id: number, severity: string, category: string, file: string) {
     file,
     start_line: 7,
     end_line: 9,
+    introduced,
   }
 }
 
@@ -45,6 +52,66 @@ test('lists findings in the order the API gives', async () => {
   for (const text of ['Medium', 'Bug', 'Problem 2', 'web/server.ts']) {
     expect(items[1].textContent).toContain(text)
   }
+})
+
+test('shows introduced findings first and collapses existing ones', async () => {
+  openFindings(async () =>
+    Response.json({
+      findings: [
+        finding(1, 'High', 'Security', 'a.py', false),
+        finding(2, 'High', 'Security', 'b.py', true),
+        finding(3, 'Medium', 'Bug', 'c.py', false),
+        finding(4, 'Low', 'Bug', 'd.py', true),
+        finding(5, 'Low', 'Bug', 'e.py', false),
+      ],
+    }),
+  )
+
+  expect(await screen.findByText('Introduced (2)')).toBeTruthy()
+  const existing = screen.getByText('Existing (3)').closest('details')!
+  expect(existing.open).toBe(false)
+
+  // Each group keeps the order the API gives
+  const messages = screen.getAllByText(/^Problem/)
+  expect(messages.map((message) => message.textContent)).toEqual(
+    [2, 4, 1, 3, 5].map((id) => `Problem ${id}`),
+  )
+  expect(messages.map((message) => existing.contains(message))).toEqual([
+    false,
+    false,
+    true,
+    true,
+    true,
+  ])
+})
+
+test('says so when every problem was already there', async () => {
+  openFindings(async () =>
+    Response.json({ findings: [finding(1, 'High', 'Security', 'a.py', false)] }),
+  )
+
+  expect(await screen.findByText('Introduced (0)')).toBeTruthy()
+  expect(screen.getByText('Existing (1)')).toBeTruthy()
+  expect(screen.getByText(/introduced no problems/i)).toBeTruthy()
+})
+
+test('counts zero existing findings', async () => {
+  openFindings(async () =>
+    Response.json({ findings: [finding(1, 'High', 'Security', 'a.py', true)] }),
+  )
+
+  expect(await screen.findByText('Introduced (1)')).toBeTruthy()
+  expect(screen.getByText('Existing (0)')).toBeTruthy()
+})
+
+test('does not group findings from before matching was added', async () => {
+  openFindings(async () =>
+    Response.json({ findings: [finding(1, 'High', 'Security', 'a.py', null)] }),
+  )
+
+  expect((await screen.findByText('Problem 1')).closest('details')).toBeNull()
+  expect(screen.queryByText(/^(Introduced|Existing) \(/)).toBeNull()
+  expect(screen.getByText(/new analysis/i)).toBeTruthy()
 })
 
 test('says so when nothing was found', async () => {
