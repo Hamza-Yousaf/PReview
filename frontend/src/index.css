@@ -3,6 +3,22 @@
 /* Apply dark: classes when <html> has the "dark" class */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The chart library takes colors as values instead of classes */
+:root {
+  --critical: var(--color-purple-600);
+  --high: var(--color-red-600);
+  --medium: var(--color-yellow-600);
+  --low: var(--color-gray-500);
+  --tooltip: var(--color-white);
+}
+.dark {
+  --critical: var(--color-purple-500);
+  --high: var(--color-red-500);
+  --medium: var(--color-yellow-400);
+  --low: var(--color-gray-500);
+  --tooltip: var(--color-gray-800);
+}
+
 /* Tailwind removes the default look of these elements, so Markdown needs its own */
 .markdown {
   overflow-wrap: break-word;

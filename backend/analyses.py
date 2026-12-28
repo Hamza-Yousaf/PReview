@@ -272,3 +272,54 @@ def get_findings(db: Session, analysis: Analysis) -> list[Finding]:
     # The order decides which copy of a repeated problem counts as added
     query = select(Finding).where(Finding.analysis_id == analysis.id)
     return list(db.scalars(query.order_by(Finding.id)))
+
+
+@router.get("/repos/{owner}/{name}/trend")
+def get_trend(
+    owner: str,
+    name: str,
+    user: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Count the introduced findings of each analyzed pull request, oldest first."""
+    # The highest ID of each pull request is its latest analysis.
+    # Partial analyses are left out because their counts may be too low
+    latest = (
+        select(func.max(Analysis.id))
+        .where(
+            Analysis.user_id == user.id,
+            Analysis.repo == f"{owner}/{name}",
+            Analysis.status == "completed",
+        )
+        .group_by(Analysis.pull_number)
+    )
+    rows = db.execute(
+        select(
+            Analysis,
+            # One count for each severity
+            *[
+                func.count().filter(
+                    Finding.introduced.is_(True), Finding.severity == severity
+                )
+                for severity in SEVERITIES
+            ],
+        )
+        .select_from(Analysis)
+        # The outer join keeps analyses without findings
+        .outerjoin(Finding, Finding.analysis_id == Analysis.id)
+        .where(Analysis.id.in_(latest))
+        .group_by(Analysis.id)
+        # Leaves out analyses whose findings were never matched
+        .having(func.count(Finding.id) == func.count(Finding.introduced))
+        # IDs go up over time, and older analyses have no date
+        .order_by(Analysis.id)
+    )
+    return [
+        {
+            "pull_number": analysis.pull_number,
+            "analysis_id": analysis.id,
+            "created_at": analysis.created_at,
+            "severities": dict(zip(SEVERITIES, counts)),
+        }
+        for analysis, *counts in rows
+    ]
