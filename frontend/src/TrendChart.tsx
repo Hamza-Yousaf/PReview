@@ -56,7 +56,7 @@ function TrendChart() {
   }, [owner, name])
 
   if (error) return <p role="alert">{error}</p>
-  if (pulls.length === 0) return null
+  if (!pulls.length) return null
 
   return (
     <section className="mb-6 rounded border border-gray-200 px-4 py-3 text-sm dark:border-gray-700">
