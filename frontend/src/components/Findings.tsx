@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { useApi } from './api'
+import { useApi } from '../api'
 import ErrorMessage from './ErrorMessage'
 import Filters from './Filters'
 import FindingDetails from './FindingDetails'

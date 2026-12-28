@@ -1,8 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from auth import get_access_token
 from main import app
+from routes.auth import get_access_token
 
 
 @pytest.fixture

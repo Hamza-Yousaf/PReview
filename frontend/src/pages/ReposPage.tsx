@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { useApi } from './api'
-import ErrorMessage from './ErrorMessage'
+import { useApi } from '../api'
+import ErrorMessage from '../components/ErrorMessage'
 
 type Repo = {
   full_name: string

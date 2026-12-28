@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from osv_analyzer import run_osv_scanner
+from analysis.osv_analyzer import run_osv_scanner
 
 
 def make_package(name, version, *groups):
@@ -36,7 +36,7 @@ def scan(monkeypatch, tmp_path):
         result = {"source": {"path": str(path)}, "packages": packages}
         output = json.dumps({"results": [result]}).encode()
         monkeypatch.setattr(
-            "osv_analyzer.subprocess.run",
+            "analysis.osv_analyzer.subprocess.run",
             lambda command, **kwargs: subprocess.CompletedProcess(command, 1, output),
         )
         return run_osv_scanner(tmp_path)
@@ -53,7 +53,7 @@ def calls(monkeypatch):
         calls.append((command, env))
         return subprocess.CompletedProcess(command, 0, b'{"results": []}')
 
-    monkeypatch.setattr("osv_analyzer.subprocess.run", run)
+    monkeypatch.setattr("analysis.osv_analyzer.subprocess.run", run)
     return calls
 
 
@@ -245,7 +245,7 @@ def test_secrets_are_not_passed_on(calls, monkeypatch, tmp_path):
 def test_failure_is_an_error(monkeypatch, tmp_path, code):
     (tmp_path / "uv.lock").write_text("")
     monkeypatch.setattr(
-        "osv_analyzer.subprocess.run",
+        "analysis.osv_analyzer.subprocess.run",
         # It can print results even when it fails
         lambda command, **kwargs: subprocess.CompletedProcess(
             command, code, b'{"results": []}'

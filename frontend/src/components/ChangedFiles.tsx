@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
-import { useApi } from './api'
+import { useApi } from '../api'
 import ErrorMessage from './ErrorMessage'
 
 type Line = {

@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import select
 
 import worker
-from lizard_analyzer import run_lizard
+from analysis.lizard_analyzer import run_lizard
 from models import Finding
 
 

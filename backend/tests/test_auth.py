@@ -7,10 +7,10 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from auth import get_access_token
 from encryption import decrypt
 from main import app
 from models import User
+from routes.auth import get_access_token
 
 TOKENS = {
     "access_token": "access-123",
@@ -38,8 +38,8 @@ def fake_github(monkeypatch, tokens):
     def get(url, **kwargs):
         return httpx.Response(200, json=PROFILE, request=httpx.Request("GET", url))
 
-    monkeypatch.setattr("auth.httpx.post", post)
-    monkeypatch.setattr("auth.httpx.get", get)
+    monkeypatch.setattr("routes.auth.httpx.post", post)
+    monkeypatch.setattr("routes.auth.httpx.get", get)
 
 
 def start_login(client):
@@ -121,7 +121,7 @@ def test_github_unreachable_during_login(client, monkeypatch):
     def post(url, **kwargs):
         raise httpx.ConnectError("No connection")
 
-    monkeypatch.setattr("auth.httpx.post", post)
+    monkeypatch.setattr("routes.auth.httpx.post", post)
     state = start_login(client)
 
     response = client.get("/auth/callback", params={"code": "abc", "state": state})

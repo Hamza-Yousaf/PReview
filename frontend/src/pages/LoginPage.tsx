@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router'
-import { API_URL } from './api'
+import { API_URL } from '../api'
 
 // The API adds one of these names to the URL when a login fails
 const errors = new Map([

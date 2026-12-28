@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router'
-import { useApi } from './api'
+import { useApi } from '../api'
 import ErrorMessage from './ErrorMessage'
 import { FindingList, type Finding } from './Findings'
 

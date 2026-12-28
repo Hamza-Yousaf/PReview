@@ -2,9 +2,9 @@ from pathlib import Path
 
 import lizard
 
+from analysis.snippets import get_snippet
 from models import Finding
 from settings import COMPLEXITY_LIMITS
-from snippets import get_snippet
 
 
 def run_lizard(code: Path) -> list[Finding]:

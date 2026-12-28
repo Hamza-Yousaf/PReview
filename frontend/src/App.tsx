@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, Route, Routes } from 'react-router'
 import { request, type ApiError } from './api'
-import ErrorMessage from './ErrorMessage'
-import LoginPage from './LoginPage'
-import PullPage from './PullPage'
-import PullsPage from './PullsPage'
-import ReposPage from './ReposPage'
-import UserMenu, { type User } from './UserMenu'
+import ErrorMessage from './components/ErrorMessage'
+import LoginPage from './pages/LoginPage'
+import PullPage from './pages/PullPage'
+import PullsPage from './pages/PullsPage'
+import ReposPage from './pages/ReposPage'
+import UserMenu, { type User } from './components/UserMenu'
 
 function App() {
   const [dark, setDark] = useState(localStorage.getItem('theme') === 'dark')

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { request, type ApiError } from './api'
+import { request, type ApiError } from '../api'
 import AnalysisHistory, { Outdated } from './AnalysisHistory'
 import Comparison from './Comparison'
 import ErrorMessage from './ErrorMessage'

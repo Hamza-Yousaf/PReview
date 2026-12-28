@@ -1,9 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from auth import get_current_user
 from main import app
 from models import Analysis, Finding, User
+from routes.auth import get_current_user
 
 
 def add_user(db, github_id):

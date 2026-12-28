@@ -1,8 +1,8 @@
 import { Link, useParams, useSearchParams } from 'react-router'
-import { useApi } from './api'
-import ErrorMessage from './ErrorMessage'
-import PullStatus, { type Status } from './PullStatus'
-import TrendChart from './TrendChart'
+import { useApi } from '../api'
+import ErrorMessage from '../components/ErrorMessage'
+import PullStatus, { type Status } from '../components/PullStatus'
+import TrendChart from '../components/TrendChart'
 
 type Pull = {
   number: number

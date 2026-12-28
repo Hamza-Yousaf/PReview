@@ -5,9 +5,9 @@ from fastapi.testclient import TestClient
 from kombu.exceptions import OperationalError
 from sqlalchemy import event, select
 
-from auth import get_access_token, get_current_user
 from main import app
 from models import Analysis, Finding, User
+from routes.auth import get_access_token, get_current_user
 
 URL = "/repos/octocat/hello/pulls/1/analyses"
 
@@ -25,14 +25,14 @@ def client(db, monkeypatch):
     # The db fixture clears these at the end
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_access_token] = lambda: "token"
-    monkeypatch.setattr("analyses.get_commits", lambda *args: ("head-sha", "base-sha"))
+    monkeypatch.setattr("routes.analyses.get_commits", lambda *args: ("head-sha", "base-sha"))
     return TestClient(app)
 
 
 @pytest.fixture
 def queued(monkeypatch):
     ids = []
-    monkeypatch.setattr("analyses.run_analysis.delay", ids.append)
+    monkeypatch.setattr("routes.analyses.run_analysis.delay", ids.append)
     return ids
 
 
@@ -115,7 +115,7 @@ def test_queue_down(client, db, monkeypatch):
     def delay(analysis_id):
         raise OperationalError
 
-    monkeypatch.setattr("analyses.run_analysis.delay", delay)
+    monkeypatch.setattr("routes.analyses.run_analysis.delay", delay)
 
     assert client.post(URL).status_code == 503
     assert db.scalar(select(Analysis)).status == "failed"

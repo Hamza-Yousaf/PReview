@@ -1,10 +1,10 @@
 import { Link, useParams } from 'react-router'
-import AnalysisPanel from './AnalysisPanel'
-import { useApi } from './api'
-import ChangedFiles from './ChangedFiles'
-import ErrorMessage from './ErrorMessage'
-import MarkdownText from './MarkdownText'
-import PullStatus, { type Status } from './PullStatus'
+import AnalysisPanel from '../components/AnalysisPanel'
+import { useApi } from '../api'
+import ChangedFiles from '../components/ChangedFiles'
+import ErrorMessage from '../components/ErrorMessage'
+import MarkdownText from '../components/MarkdownText'
+import PullStatus, { type Status } from '../components/PullStatus'
 
 type Commit = {
   sha: string
