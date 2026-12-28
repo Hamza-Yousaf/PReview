@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import ARRAY, BigInteger, DateTime, ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -38,6 +38,8 @@ class Analysis(Base):
             unique=True,
             postgresql_where=text("status IN ('queued', 'running')"),
         ),
+        # Finds a pull request's analyses without reading the whole table
+        Index("analyses_by_pull", "user_id", "repo", "pull_number"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -45,6 +47,10 @@ class Analysis(Base):
     # Partial means some of the analyzers failed, and failed means all of them did
     # or the analysis could not run
     status: Mapped[str] = mapped_column(default="queued")
+    # Empty for analyses saved before this was added
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
     # The worker uses this user's GitHub access
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     # The full name, such as octocat/hello

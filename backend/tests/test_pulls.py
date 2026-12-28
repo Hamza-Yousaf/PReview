@@ -9,7 +9,7 @@ PULL = {
     "number": 5,
     "title": "Add search",
     "user": {"login": "octocat"},
-    "head": {"ref": "search"},
+    "head": {"ref": "search", "sha": "abc123"},
     "state": "open",
     "merged_at": None,
     "updated_at": "2026-01-02T00:00:00Z",
@@ -122,6 +122,7 @@ def test_pull_with_commits(client, monkeypatch):
         "base_branch": "main",
         "status": "open",
         "url": "https://github.com/octocat/website/pull/5",
+        "head_commit": "abc123",
         "commits": [
             {
                 "sha": "abc123",

@@ -21,6 +21,7 @@ type Pull = {
   base_branch: string
   status: Status
   url: string
+  head_commit: string
   commits: Commit[]
 }
 
@@ -77,7 +78,7 @@ function PullDetails({ pull }: { pull: Pull }) {
       </a>
 
       <h2 className="mt-6 mb-2 text-lg font-semibold">Analysis</h2>
-      <AnalysisPanel />
+      <AnalysisPanel headCommit={pull.head_commit} />
 
       <h2 className="mt-6 mb-2 text-lg font-semibold">Description</h2>
       {pull.description ? (

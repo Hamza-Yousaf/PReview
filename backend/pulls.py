@@ -68,6 +68,7 @@ def get_pull(
         "base_branch": pull["base"]["ref"],
         "status": get_status(pull),
         "url": pull["html_url"],
+        "head_commit": pull["head"]["sha"],
         "commits": [
             {
                 "sha": commit["sha"],
