@@ -3,14 +3,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from kombu.exceptions import OperationalError
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from auth import CurrentUser, get_access_token
 from database import get_db
 from fetch import get_commits
-from models import SEVERITIES, Analysis
+from models import CATEGORIES, SEVERITIES, Analysis, Finding, User
 from worker import run_analysis
 
 router = APIRouter()
@@ -36,6 +36,13 @@ class FindingResponse(BaseModel):
 
 class FindingsResponse(BaseModel):
     findings: list[FindingResponse]
+
+
+def get_analysis(db: Session, analysis_id: int, user: User) -> Analysis:
+    analysis = db.get(Analysis, analysis_id)
+    if not analysis or analysis.user_id != user.id:
+        raise HTTPException(404, "Analysis not found.")
+    return analysis
 
 
 def to_dict(analysis: Analysis) -> dict:
@@ -112,9 +119,7 @@ def list_findings(
     user: CurrentUser,
     db: Annotated[Session, Depends(get_db)],
 ):
-    analysis = db.get(Analysis, analysis_id)
-    if not analysis or analysis.user_id != user.id:
-        raise HTTPException(404, "Analysis not found.")
+    analysis = get_analysis(db, analysis_id, user)
     findings = sorted(
         analysis.findings,
         key=lambda finding: (
@@ -124,3 +129,33 @@ def list_findings(
         ),
     )
     return {"findings": findings}
+
+
+@router.get("/analyses/{analysis_id}/summary")
+def get_summary(
+    analysis_id: int,
+    user: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Count the introduced findings, or return null if they were never matched."""
+    analysis = get_analysis(db, analysis_id, user)
+    # Each row is a severity, a category, whether it was introduced, and a count
+    rows = db.execute(
+        select(Finding.severity, Finding.category, Finding.introduced, func.count())
+        .where(Finding.analysis_id == analysis.id)
+        .group_by(Finding.severity, Finding.category, Finding.introduced)
+    ).all()
+    if any(introduced is None for _, _, introduced, _ in rows):
+        return None
+
+    severities = dict.fromkeys(SEVERITIES, 0)
+    categories = dict.fromkeys(CATEGORIES, 0)
+    for severity, category, introduced, count in rows:
+        if introduced:
+            severities[severity] += count
+            categories[category] += count
+    # Leave out the zeros
+    return {
+        "severities": {name: count for name, count in severities.items() if count},
+        "categories": {name: count for name, count in categories.items() if count},
+    }
