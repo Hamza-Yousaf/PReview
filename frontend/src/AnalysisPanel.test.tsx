@@ -35,12 +35,17 @@ async function openPanel(api: {
   latest: object | null
   start?: () => Response
   findings?: object[]
+  summary?: object
 }) {
   const fetch = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(
     (url, options) => {
       if (options.method === 'POST') return Promise.resolve(api.start!())
       if (url.endsWith('/findings')) {
         return Promise.resolve(Response.json({ findings: api.findings ?? [] }))
+      }
+      if (url.endsWith('/summary')) {
+        const empty = { severities: {}, categories: {} }
+        return Promise.resolve(Response.json(api.summary ?? empty))
       }
       return Promise.resolve(Response.json(api.latest))
     },
@@ -191,4 +196,25 @@ test('names nothing when every analyzer worked', async () => {
   await wait(0)
 
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+const summary = { severities: { High: 1 }, categories: { Security: 1 } }
+
+test.each(['completed', 'partial'])('shows a summary when %s', async (status) => {
+  await openPanel({ latest: analysis(status), findings: [finding], summary })
+  await wait(0)
+
+  const counts = screen.getByText('1 High introduced')
+  const message = screen.getByText('User input in a query')
+  expect(counts.compareDocumentPosition(message)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  // Only a partial analysis has a warning
+  const warnings = screen.queryAllByText(/may be too low/i)
+  expect(warnings).toHaveLength(status === 'partial' ? 1 : 0)
+})
+
+test.each(['queued', 'running', 'failed'])('has no summary while %s', async (status) => {
+  await openPanel({ latest: analysis(status), summary })
+  await wait(0)
+
+  expect(screen.queryByText(/introduced/)).toBeNull()
 })

@@ -27,12 +27,20 @@ def add_analysis(db, user, pull_number=1):
     return analysis
 
 
-def add_finding(db, analysis, severity="High", file="main.py", line=1, introduced=True):
+def add_finding(
+    db,
+    analysis,
+    severity="High",
+    file="main.py",
+    line=1,
+    introduced=True,
+    category="Security",
+):
     finding = Finding(
         analysis_id=analysis.id,
         rule="sql-injection",
         severity=severity,
-        category="Security",
+        category=category,
         message="User input in a query",
         file=file,
         start_line=line,
@@ -168,3 +176,66 @@ def test_missing_analysis(client):
 
 def test_login_is_required(db):
     assert TestClient(app).get("/analyses/1/findings").status_code == 401
+
+
+def test_summary_counts_introduced_findings(client, db, user):
+    analysis = add_analysis(db, user)
+    add_finding(db, analysis, "Medium", category="Dependency")
+    add_finding(db, analysis, "High", category="Bug")
+    add_finding(db, analysis, "High", category="Security")
+    add_finding(db, analysis, "Critical", category="Security", introduced=False)
+
+    response = client.get(f"/analyses/{analysis.id}/summary")
+
+    assert response.status_code == 200
+    summary = response.json()
+    # Lists also compare the order
+    assert list(summary["severities"].items()) == [("High", 2), ("Medium", 1)]
+    assert list(summary["categories"].items()) == [
+        ("Security", 1),
+        ("Bug", 1),
+        ("Dependency", 1),
+    ]
+
+
+def test_summary_without_introduced_findings(client, db, user):
+    analysis = add_analysis(db, user)
+    add_finding(db, analysis, introduced=False)
+
+    response = client.get(f"/analyses/{analysis.id}/summary")
+
+    assert response.json() == {"severities": {}, "categories": {}}
+
+
+def test_summary_only_counts_this_analysis(client, db, user):
+    add_finding(db, add_analysis(db, user))
+    clean = add_analysis(db, user, pull_number=2)
+
+    response = client.get(f"/analyses/{clean.id}/summary")
+
+    assert response.json() == {"severities": {}, "categories": {}}
+
+
+# Counting zero would wrongly look like nothing was introduced
+def test_no_summary_from_before_matching(client, db, user):
+    analysis = add_analysis(db, user)
+    add_finding(db, analysis, introduced=None)
+
+    response = client.get(f"/analyses/{analysis.id}/summary")
+
+    assert response.status_code == 200
+    assert response.json() is None
+
+
+def test_other_users_cannot_see_the_summary(client, db):
+    analysis = add_analysis(db, add_user(db, 2))
+
+    assert client.get(f"/analyses/{analysis.id}/summary").status_code == 404
+
+
+def test_summary_of_a_missing_analysis(client):
+    assert client.get("/analyses/999999/summary").status_code == 404
+
+
+def test_summary_requires_login(db):
+    assert TestClient(app).get("/analyses/1/summary").status_code == 401

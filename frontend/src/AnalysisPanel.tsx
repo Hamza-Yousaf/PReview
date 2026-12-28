@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import Findings from './Findings'
+import Summary from './Summary'
 
 type Analysis = {
   id: number
@@ -84,12 +85,11 @@ function AnalysisPanel() {
         </p>
       )}
       {(analysis?.status === 'completed' || analysis?.status === 'partial') && (
-        // The key gives each analysis its own list instead of reusing the old one
-        <Findings
-          key={analysis.id}
-          analysisId={analysis.id}
-          partial={analysis.status === 'partial'}
-        />
+        // The key gives each analysis its own results instead of reusing the old ones
+        <Fragment key={analysis.id}>
+          <Summary analysisId={analysis.id} partial={analysis.status === 'partial'} />
+          <Findings analysisId={analysis.id} partial={analysis.status === 'partial'} />
+        </Fragment>
       )}
     </>
   )

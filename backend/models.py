@@ -7,6 +7,7 @@ from database import Base
 
 # Most serious first
 SEVERITIES = ["Critical", "High", "Medium", "Low"]
+CATEGORIES = ["Security", "Bug", "Complexity", "Dependency"]
 
 
 class User(Base):
