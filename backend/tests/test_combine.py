@@ -139,3 +139,14 @@ def test_same_message_is_kept_once(analyze):
 
     assert finding.message == "Message of a"
     assert finding.other_messages == []
+
+
+def test_keeps_the_fingerprints_of_every_rule(analyze):
+    [combined, single] = analyze(
+        [], [found("a", 5, 5), found("b", 5, 5, "High"), found("c", 9, 9)]
+    )
+
+    assert combined.rule == "b"
+    assert len(combined.other_fingerprints) == 1
+    assert combined.fingerprint not in combined.other_fingerprints
+    assert single.other_fingerprints == []

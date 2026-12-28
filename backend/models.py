@@ -97,6 +97,11 @@ class Finding(Base):
     fingerprint: Mapped[str | None]
     # Whether the pull request caused it
     introduced: Mapped[bool | None]
+    # From less serious rules that reported the same problem.
+    # The default fills in findings saved before this was added
+    other_fingerprints: Mapped[list[str]] = mapped_column(
+        ARRAY(String), server_default="{}"
+    )
     # Only complexity findings have these two
     function: Mapped[str | None]
     complexity: Mapped[int | None]

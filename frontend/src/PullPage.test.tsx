@@ -32,6 +32,7 @@ function openPage(data: object, status = 200, analyses: object[] = []) {
     if (url.endsWith('/summary')) {
       return Promise.resolve(Response.json({ severities: {}, categories: {} }))
     }
+    if (url.endsWith('/comparison')) return Promise.resolve(Response.json(null))
     if (url.endsWith('/findings')) {
       return Promise.resolve(Response.json({ findings: [], files: [] }))
     }

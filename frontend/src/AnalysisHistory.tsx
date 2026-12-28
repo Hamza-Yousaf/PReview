@@ -6,7 +6,7 @@ function getCounts({ findings, introduced }: Analysis) {
   return introduced === null ? total : `${total}, ${introduced} introduced`
 }
 
-// Lists every analysis of the pull request, newest first
+// Lists the finished analyses of the pull request, newest first
 function AnalysisHistory(props: {
   analyses: Analysis[]
   // The pull request's newest commit
