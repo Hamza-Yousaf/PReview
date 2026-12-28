@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import AnalysisPanel from './AnalysisPanel'
@@ -15,7 +15,15 @@ afterEach(() => {
 })
 
 function analysis(status: string, failed_analyzers: string[] = []) {
-  return { id: 1, status, head_commit: 'abcdef1234567890', failed_analyzers }
+  return {
+    id: 1,
+    created_at: '2026-01-02T15:00:00Z',
+    status,
+    head_commit: 'abcdef1234567890',
+    failed_analyzers,
+    findings: 0,
+    introduced: 0 as number | null,
+  }
 }
 
 const finding = {
@@ -33,6 +41,10 @@ const finding = {
 // The latest analysis can be changed during a test
 async function openPanel(api: {
   latest: object | null
+  // Older than the latest one
+  past?: object[]
+  // The analysis in the URL
+  opened?: string
   start?: () => Response
   findings?: object[]
   summary?: object
@@ -49,14 +61,23 @@ async function openPanel(api: {
         const empty = { severities: {}, categories: {} }
         return Promise.resolve(Response.json(api.summary ?? empty))
       }
-      return Promise.resolve(Response.json(api.latest))
+      const analyses = api.latest ? [api.latest, ...(api.past ?? [])] : []
+      return Promise.resolve(Response.json(analyses))
     },
   )
   vi.stubGlobal('fetch', fetch)
+  const path = '/repos/octocat/website/pulls/5'
+  const panel = <AnalysisPanel headCommit="abcdef1234567890" />
   render(
-    <MemoryRouter initialEntries={['/repos/octocat/website/pulls/5']}>
+    <MemoryRouter
+      initialEntries={[api.opened ? `${path}/analyses/${api.opened}` : path]}
+    >
       <Routes>
-        <Route path="/repos/:owner/:name/pulls/:number" element={<AnalysisPanel />} />
+        <Route path="/repos/:owner/:name/pulls/:number" element={panel} />
+        <Route
+          path="/repos/:owner/:name/pulls/:number/analyses/:analysisId"
+          element={panel}
+        />
       </Routes>
     </MemoryRouter>,
   )
@@ -67,6 +88,9 @@ async function openPanel(api: {
 function wait(milliseconds: number) {
   return act(() => vi.advanceTimersByTimeAsync(milliseconds))
 }
+
+// The list of past analyses repeats the statuses
+const shown = { selector: '[role=status] *' }
 
 function button() {
   return screen.getByRole<HTMLButtonElement>('button', { name: 'Start analysis' })
@@ -91,11 +115,11 @@ test('starts an analysis and follows its status', async () => {
 
   api.latest = analysis('running')
   await wait(2000)
-  expect(screen.getByText('running')).toBeTruthy()
+  expect(screen.getByText('running', shown)).toBeTruthy()
 
   api.latest = analysis('completed')
   await wait(2000)
-  expect(screen.getByText('completed')).toBeTruthy()
+  expect(screen.getByText('completed', shown)).toBeTruthy()
   expect(button().disabled).toBe(false)
 
   // It stops asking once the analysis is done
@@ -112,7 +136,7 @@ test('follows an analysis that was already running', async () => {
   api.latest = analysis('failed')
   await wait(2000)
 
-  expect(screen.getByText('failed')).toBeTruthy()
+  expect(screen.getByText('failed', shown)).toBeTruthy()
   expect(button().disabled).toBe(false)
 })
 
@@ -219,4 +243,143 @@ test.each(['queued', 'running', 'failed'])('has no summary while %s', async (sta
   await wait(0)
 
   expect(screen.queryByText(/introduced/)).toBeNull()
+})
+
+const latest = { ...analysis('completed'), id: 2, findings: 5, introduced: 3 }
+const old = {
+  ...analysis('completed'),
+  created_at: '2026-01-01T15:00:00Z',
+  head_commit: '1234567890abcdef',
+  findings: 1,
+  introduced: 1,
+}
+
+function rows() {
+  return within(screen.getByRole('list', { name: 'Past analyses' })).getAllByRole(
+    'listitem',
+  )
+}
+
+function openHistory() {
+  fireEvent.click(screen.getByText(/^Past analyses/))
+}
+
+test('lists every analysis with its date, commit, status and counts', async () => {
+  await openPanel({ latest, past: [old] })
+  openHistory()
+
+  const [first, second] = rows()
+  expect(first.textContent).toContain(new Date(latest.created_at).toLocaleString())
+  expect(first.textContent).toContain('completed for commit abcdef1')
+  expect(first.textContent).toContain('5 findings, 3 introduced')
+  expect(second.textContent).toContain(new Date(old.created_at).toLocaleString())
+  expect(second.textContent).toContain('completed for commit 1234567')
+  expect(second.textContent).toContain('1 finding, 1 introduced')
+})
+
+test('has no list before the first analysis', async () => {
+  await openPanel({ latest: null })
+
+  expect(screen.queryByText(/^Past analyses/)).toBeNull()
+})
+
+test.each(['queued', 'running', 'failed'])('has no counts while %s', async (status) => {
+  await openPanel({ latest: analysis(status) })
+  openHistory()
+
+  expect(rows()[0].textContent).not.toContain('finding')
+})
+
+test('lists analyses from before dates and matching were saved', async () => {
+  await openPanel({ latest: { ...latest, created_at: null, introduced: null } })
+  openHistory()
+
+  expect(rows()[0].textContent).toContain('Unknown date')
+  expect(rows()[0].textContent).toContain('5 findings')
+  expect(rows()[0].textContent).not.toContain('introduced')
+})
+
+test('labels only analyses of earlier commits as outdated', async () => {
+  await openPanel({ latest, past: [old] })
+  openHistory()
+
+  const [first, second] = rows()
+  expect(first.textContent).not.toContain('Outdated')
+  expect(second.textContent).toContain('Outdated')
+  expect(screen.getByRole('status').textContent).not.toContain('Outdated')
+})
+
+test('opens an old analysis and goes back to the latest', async () => {
+  const fetch = await openPanel({ latest, past: [old] })
+  openHistory()
+
+  fireEvent.click(within(rows()[1]).getByRole('link'))
+  await wait(0)
+
+  expect(screen.getByRole('status').textContent).toContain('commit 1234567')
+  expect(screen.getByRole('status').textContent).toContain('Outdated')
+  expect(fetch.mock.calls.some(([url]) => url.endsWith('/analyses/1/findings'))).toBe(
+    true,
+  )
+
+  fireEvent.click(screen.getByText('View the latest analysis'))
+  await wait(0)
+
+  expect(screen.getByRole('status').textContent).toBe('completed for commit abcdef1')
+  expect(screen.queryByText('View the latest analysis')).toBeNull()
+})
+
+test('opens the analysis in the URL', async () => {
+  await openPanel({ latest, past: [old], opened: '1' })
+
+  expect(screen.getByRole('status').textContent).toContain('commit 1234567')
+})
+
+test.each(['99', 'abc'])('shows a message when analysis %s is missing', async (id) => {
+  await openPanel({ latest, opened: id })
+
+  expect(screen.getByRole('alert').textContent).toBe('Analysis not found.')
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('shows a new analysis when it starts from an old one', async () => {
+  const api = {
+    latest: latest as object,
+    past: [old],
+    opened: '1',
+    start: () => {
+      api.past = [latest, old]
+      api.latest = { ...analysis('queued'), id: 3 }
+      return Response.json(api.latest, { status: 202 })
+    },
+  }
+  await openPanel(api)
+
+  fireEvent.click(button())
+  await wait(0)
+
+  expect(screen.getByRole('status').textContent).toBe('queued for commit abcdef1')
+})
+
+test('uses the commit of a new analysis as the current one', async () => {
+  // Pushed after the page was opened
+  const pushed = { ...analysis('queued'), id: 3, head_commit: 'fedcba0987654321' }
+  const api = {
+    latest: latest as object,
+    past: [] as object[],
+    start: () => {
+      api.latest = pushed
+      api.past = [latest]
+      return Response.json(pushed, { status: 202 })
+    },
+  }
+  await openPanel(api)
+  expect(screen.queryByText('Outdated')).toBeNull()
+
+  fireEvent.click(button())
+  await wait(0)
+  openHistory()
+
+  expect(rows()[0].textContent).not.toContain('Outdated')
+  expect(rows()[1].textContent).toContain('Outdated')
 })

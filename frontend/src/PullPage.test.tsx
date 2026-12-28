@@ -14,6 +14,7 @@ const pull = {
   base_branch: 'main',
   status: 'open',
   url: 'https://github.com/octocat/website/pull/5',
+  head_commit: 'abcdef1234567890',
   commits: [
     {
       sha: 'abcdef1234567890',
@@ -24,10 +25,10 @@ const pull = {
   ],
 }
 
-function openPage(data: object, status = 200) {
+function openPage(data: object, status = 200, analyses: object[] = []) {
   const fetch = vi.fn<(url: string) => Promise<Response>>((url) => {
     if (url.endsWith('/files')) return Promise.resolve(Response.json({ files: [] }))
-    if (url.endsWith('/latest')) return Promise.resolve(Response.json(null))
+    if (url.endsWith('/analyses')) return Promise.resolve(Response.json(analyses))
     return Promise.resolve(Response.json(data, { status }))
   })
   vi.stubGlobal('fetch', fetch)
@@ -98,4 +99,21 @@ test('shows a message when the number is invalid', async () => {
   openPage({ detail: [{ msg: 'Input should be a valid integer' }] }, 422)
 
   expect(await screen.findByText('Pull request not found.')).toBeTruthy()
+})
+
+test('labels analyses of earlier commits as outdated', async () => {
+  const analysis = {
+    created_at: '2026-01-02T15:00:00Z',
+    status: 'completed',
+    failed_analyzers: [],
+    findings: 0,
+    introduced: 0,
+  }
+  openPage(pull, 200, [
+    { ...analysis, id: 2, head_commit: pull.head_commit },
+    { ...analysis, id: 1, head_commit: '1234567890abcdef' },
+  ])
+
+  // Only the older one has the label
+  expect(await screen.findAllByText('Outdated')).toHaveLength(1)
 })

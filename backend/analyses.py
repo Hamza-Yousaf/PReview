@@ -51,12 +51,16 @@ def get_analysis(db: Session, analysis_id: int, user: User) -> Analysis:
     return analysis
 
 
-def to_dict(analysis: Analysis) -> dict:
+# The introduced count is None if the findings were never matched
+def to_dict(analysis: Analysis, findings: int, introduced: int | None) -> dict:
     return {
         "id": analysis.id,
+        "created_at": analysis.created_at,
         "status": analysis.status,
         "head_commit": analysis.head_commit,
         "failed_analyzers": analysis.failed_analyzers,
+        "findings": findings,
+        "introduced": introduced,
     }
 
 
@@ -93,29 +97,42 @@ def start_analysis(
         analysis.status = "failed"
         db.commit()
         raise HTTPException(503, "Could not queue the analysis. Is Redis running?")
-    return to_dict(analysis)
+    return to_dict(analysis, findings=0, introduced=0)
 
 
-@router.get("/repos/{owner}/{name}/pulls/{number}/analyses/latest")
-def get_latest_analysis(
+@router.get("/repos/{owner}/{name}/pulls/{number}/analyses")
+def list_analyses(
     owner: str,
     name: str,
     number: int,
     user: CurrentUser,
     db: Annotated[Session, Depends(get_db)],
 ):
-    """Return the user's newest analysis of a pull request, or null."""
-    analysis = db.scalar(
-        select(Analysis)
+    """Return the user's analyses of a pull request, newest first."""
+    # Counting in the same query avoids another one for each analysis.
+    # The outer join keeps analyses without findings
+    rows = db.execute(
+        select(
+            Analysis,
+            func.count(Finding.id),
+            # Leaves out findings that were never matched
+            func.count(Finding.introduced),
+            func.count().filter(Finding.introduced.is_(True)),
+        )
+        .select_from(Analysis)
+        .outerjoin(Finding, Finding.analysis_id == Analysis.id)
         .where(
             Analysis.user_id == user.id,
             Analysis.repo == f"{owner}/{name}",
             Analysis.pull_number == number,
         )
+        .group_by(Analysis.id)
         .order_by(Analysis.id.desc())
-        .limit(1)
     )
-    return to_dict(analysis) if analysis else None
+    return [
+        to_dict(analysis, findings, introduced if matched == findings else None)
+        for analysis, findings, matched, introduced in rows
+    ]
 
 
 # FastAPI only returns the fields listed in the response model

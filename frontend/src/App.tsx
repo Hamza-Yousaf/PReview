@@ -47,6 +47,10 @@ function App() {
         <Route path="/" element={<ReposPage />} />
         <Route path="/repos/:owner/:name" element={<PullsPage />} />
         <Route path="/repos/:owner/:name/pulls/:number" element={<PullPage />} />
+        <Route
+          path="/repos/:owner/:name/pulls/:number/analyses/:analysisId"
+          element={<PullPage />}
+        />
         <Route path="*" element={<p>Page not found.</p>} />
       </Routes>
     )

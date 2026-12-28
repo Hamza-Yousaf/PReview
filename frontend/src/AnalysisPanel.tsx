@@ -1,46 +1,63 @@
 import { Fragment, useEffect, useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import AnalysisHistory, { Outdated } from './AnalysisHistory'
 import Findings from './Findings'
 import Summary from './Summary'
 
-type Analysis = {
+export type Analysis = {
   id: number
+  // Null for analyses from before this was saved
+  created_at: string | null
   status: 'queued' | 'running' | 'completed' | 'partial' | 'failed'
   head_commit: string
   failed_analyzers: string[]
+  findings: number
+  // Null for analyses from before findings were matched
+  introduced: number | null
 }
 
-function AnalysisPanel() {
-  const { owner, name, number } = useParams()
-  const [analysis, setAnalysis] = useState<Analysis | null>(null)
+// The head commit is the pull request's newest one when the page was loaded
+function AnalysisPanel({ headCommit }: { headCommit: string }) {
+  // The analysis ID is only in the URL when a past analysis is opened
+  const { owner, name, number, analysisId } = useParams()
+  const navigate = useNavigate()
+  // Newest first
+  const [analyses, setAnalyses] = useState<Analysis[]>([])
+  const [currentCommit, setCurrentCommit] = useState(headCommit)
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
 
-  const url = `http://localhost:8000/repos/${owner}/${name}/pulls/${number}/analyses`
-  const active = analysis?.status === 'queued' || analysis?.status === 'running'
+  const pullPath = `/repos/${owner}/${name}/pulls/${number}`
+  const url = `http://localhost:8000${pullPath}/analyses`
+  const latest = analyses.at(0)
+  const analysis = analysisId
+    ? analyses.find(({ id }) => id === Number(analysisId))
+    : latest
+  // Only the latest one can still be running
+  const active = latest?.status === 'queued' || latest?.status === 'running'
 
   useEffect(() => {
-    async function loadLatest() {
+    async function loadAnalyses() {
       try {
-        const response = await fetch(`${url}/latest`, { credentials: 'include' })
+        const response = await fetch(url, { credentials: 'include' })
         const data = await response.json()
         if (response.ok) {
-          setAnalysis(data)
+          setAnalyses(data)
           setError('')
         } else {
           setError(data.detail)
         }
       } catch {
-        setError('Could not load the analysis status.')
+        setError('Could not load the analyses.')
       }
       setLoading(false)
     }
-    loadLatest()
+    loadAnalyses()
 
     // Keep asking until the analysis is done
     if (!active) return
-    const timer = setInterval(loadLatest, 2000)
+    const timer = setInterval(loadAnalyses, 2000)
     return () => clearInterval(timer)
   }, [url, active])
 
@@ -51,7 +68,11 @@ function AnalysisPanel() {
       const response = await fetch(url, { method: 'POST', credentials: 'include' })
       const data = await response.json()
       if (response.ok) {
-        setAnalysis(data)
+        setAnalyses([data, ...analyses])
+        // It may be newer than the one the page was loaded with
+        setCurrentCommit(data.head_commit)
+        // Leave the past analysis to show the new one
+        if (analysisId) navigate(pullPath)
       } else {
         setError(data.detail)
       }
@@ -75,9 +96,25 @@ function AnalysisPanel() {
         <p role="status" className="mt-2 text-sm">
           <span className="capitalize">{analysis.status}</span> for commit{' '}
           {analysis.head_commit.slice(0, 7)}
+          {analysis.head_commit !== currentCommit && <Outdated />}
         </p>
       )}
+      {analysisId && !analysis && !loading && !error && (
+        <p role="alert">Analysis not found.</p>
+      )}
+      {analysisId && latest && analysis !== latest && (
+        <Link to={pullPath} className="text-sm underline">
+          View the latest analysis
+        </Link>
+      )}
       {error && <p role="alert">{error}</p>}
+      {latest && (
+        <AnalysisHistory
+          analyses={analyses}
+          currentCommit={currentCommit}
+          openedId={analysis?.id}
+        />
+      )}
       {analysis && analysis.failed_analyzers.length > 0 && (
         <p role="alert" className="mt-2 text-sm">
           These analyzers failed, so their findings are missing:{' '}

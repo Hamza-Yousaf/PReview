@@ -1,11 +1,13 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from kombu.exceptions import OperationalError
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from auth import get_access_token, get_current_user
 from main import app
-from models import Analysis, User
+from models import Analysis, Finding, User
 
 URL = "/repos/octocat/hello/pulls/1/analyses"
 
@@ -39,16 +41,39 @@ def finish(db, status):
     db.commit()
 
 
+def add_finding(db, analysis_id, introduced):
+    db.add(
+        Finding(
+            analysis_id=analysis_id,
+            rule="sql-injection",
+            severity="High",
+            category="Security",
+            message="User input in a query",
+            file="main.py",
+            start_line=1,
+            end_line=1,
+            snippet="",
+            introduced=introduced,
+        )
+    )
+    db.commit()
+
+
 def test_start_analysis(client, db, queued):
     response = client.post(URL)
 
     analysis = db.scalar(select(Analysis))
     assert response.status_code == 202
+    created_at = datetime.fromisoformat(response.json()["created_at"])
+    assert datetime.now(UTC) - created_at < timedelta(minutes=1)
     assert response.json() == {
         "id": analysis.id,
+        "created_at": response.json()["created_at"],
         "status": "queued",
         "head_commit": "head-sha",
         "failed_analyzers": [],
+        "findings": 0,
+        "introduced": 0,
     }
     assert analysis.merge_base == "base-sha"
     assert queued == [analysis.id]
@@ -95,37 +120,98 @@ def test_queue_down(client, db, monkeypatch):
     assert db.scalar(select(Analysis)).status == "failed"
 
 
-def test_latest_analysis(client, db, queued):
-    assert client.get(f"{URL}/latest").json() is None
+def test_lists_every_analysis_newest_first(client, db, queued):
+    assert client.get(URL).json() == []
 
-    client.post(URL)
+    first = client.post(URL).json()
     finish(db, "completed")
     second = client.post(URL).json()
 
-    assert client.get(f"{URL}/latest").json() == second
+    assert client.get(URL).json() == [second, {**first, "status": "completed"}]
 
 
-def test_latest_analysis_names_failed_analyzers(client, db, queued):
+def test_list_names_failed_analyzers(client, db, queued):
     client.post(URL)
     db.scalar(select(Analysis)).failed_analyzers = ["Semgrep"]
     finish(db, "partial")
 
-    latest = client.get(f"{URL}/latest").json()
+    [analysis] = client.get(URL).json()
 
-    assert latest["status"] == "partial"
-    assert latest["failed_analyzers"] == ["Semgrep"]
+    assert analysis["status"] == "partial"
+    assert analysis["failed_analyzers"] == ["Semgrep"]
 
 
-def test_latest_analysis_hides_other_users(client, db, queued):
+def test_list_counts_findings(client, db, queued):
+    first = client.post(URL).json()
+    finish(db, "completed")
+    second = client.post(URL).json()
+    for introduced in [True, True, False]:
+        add_finding(db, first["id"], introduced)
+    add_finding(db, second["id"], False)
+
+    counts = [(a["findings"], a["introduced"]) for a in client.get(URL).json()]
+
+    assert counts == [(1, 0), (3, 2)]
+
+
+def test_list_has_no_introduced_count_without_matching(client, db, queued):
+    analysis = client.post(URL).json()
+    add_finding(db, analysis["id"], None)
+
+    [analysis] = client.get(URL).json()
+
+    assert analysis["findings"] == 1
+    assert analysis["introduced"] is None
+
+
+def test_list_includes_analyses_without_a_date(client, db, queued):
+    client.post(URL)
+    db.scalar(select(Analysis)).created_at = None
+    db.commit()
+
+    [analysis] = client.get(URL).json()
+
+    assert analysis["created_at"] is None
+
+
+def test_list_uses_one_query(client, db, queued):
+    for _ in range(3):
+        client.post(URL)
+        for analysis in db.scalars(select(Analysis)):
+            analysis.status = "completed"
+        db.commit()
+    queries = []
+    connection = db.connection()
+
+    def count(conn, cursor, statement, *args):
+        if "FROM analyses" in statement:
+            queries.append(statement)
+
+    event.listen(connection, "before_cursor_execute", count)
+    analyses = client.get(URL).json()
+    event.remove(connection, "before_cursor_execute", count)
+
+    assert len(analyses) == 3
+    assert len(queries) == 1
+
+
+def test_list_hides_other_pull_requests(client, queued):
+    client.post(URL)
+
+    assert client.get("/repos/octocat/hello/pulls/2/analyses").json() == []
+    assert client.get("/repos/octocat/other/pulls/1/analyses").json() == []
+
+
+def test_list_hides_other_users(client, db, queued):
     client.post(URL)
     other = add_user(db, 2)
     app.dependency_overrides[get_current_user] = lambda: other
 
-    assert client.get(f"{URL}/latest").json() is None
+    assert client.get(URL).json() == []
 
 
 def test_login_is_required(db):
     client = TestClient(app)
 
     assert client.post(URL).status_code == 401
-    assert client.get(f"{URL}/latest").status_code == 401
+    assert client.get(URL).status_code == 401
