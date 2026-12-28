@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from auth import get_access_token
 from combine import combine_findings
+from complexity import Scores, compare_complexity, get_scores
 from database import SessionLocal
 from fetch import download_code, get_changed_files
 from lizard_analyzer import run_lizard
@@ -29,21 +30,23 @@ def analyze_version(
     files: list[str],
     renames: dict[str, str],
     folder: Path,
-) -> list[Finding]:
+) -> tuple[list[Finding], Scores]:
     """Analyze the given files as they were at a commit.
+
+    Returns the findings and the complexity of every function.
 
     The renames give the new name of each file that is renamed later.
     """
     # For example, a pull request that only adds files has none before it
     if not files:
-        return []
+        return [], {}
     code = download_code(access_token, repo, commit, files, folder)
     findings = [finding for analyzer in ANALYZERS for finding in analyzer(code)]
     for finding in findings:
         # Using the new name in both versions lets renamed files match
         file = renames.get(finding.file, finding.file)
         finding.fingerprint = get_fingerprint(finding, code, file)
-    return findings
+    return findings, get_scores(code, renames)
 
 
 def analyze(db: Session, analysis: Analysis):
@@ -58,7 +61,7 @@ def analyze(db: Session, analysis: Analysis):
     # The folder is deleted at the end, even after an error.
     # The code in it is untrusted, so it must only be read and never run.
     with TemporaryDirectory() as folder:
-        before = analyze_version(
+        before, old_scores = analyze_version(
             access_token,
             repo,
             analysis.merge_base,
@@ -66,7 +69,7 @@ def analyze(db: Session, analysis: Analysis):
             renames,
             Path(folder, "before"),
         )
-        after = analyze_version(
+        after, new_scores = analyze_version(
             access_token,
             repo,
             analysis.head_commit,
@@ -76,6 +79,8 @@ def analyze(db: Session, analysis: Analysis):
         )
 
     mark_introduced(before, after)
+    # Decides again for complex functions, by score instead of by code
+    compare_complexity(old_scores, new_scores, after)
     # Combined only now, because matching compares each rule separately
     for finding in combine_findings(after):
         finding.analysis_id = analysis.id

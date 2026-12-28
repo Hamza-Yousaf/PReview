@@ -80,3 +80,6 @@ class Finding(Base):
     fingerprint: Mapped[str | None]
     # Whether the pull request caused it
     introduced: Mapped[bool | None]
+    # Only complexity findings have these two
+    function: Mapped[str | None]
+    complexity: Mapped[int | None]
