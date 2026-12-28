@@ -15,3 +15,6 @@ GITHUB_CLIENT_ID = get_setting("GITHUB_CLIENT_ID")
 GITHUB_CLIENT_SECRET = get_setting("GITHUB_CLIENT_SECRET")
 ENCRYPTION_KEY = get_setting("ENCRYPTION_KEY")
 SESSION_SECRET = get_setting("SESSION_SECRET")
+
+# A function gets the first severity whose limit its complexity is above
+COMPLEXITY_LIMITS = {"High": 25, "Medium": 15, "Low": 10}

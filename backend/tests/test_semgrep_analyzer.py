@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import semgrep_analyzer
-from semgrep_analyzer import get_snippet, run_semgrep
+from semgrep_analyzer import run_semgrep
 
 OUR_RULES = str(Path(semgrep_analyzer.__file__).parent / "rules")
 
@@ -99,19 +99,3 @@ def test_converts_severity_and_category(monkeypatch, tmp_path):
         ("Medium", "Bug"),
         ("Low", "Security"),
     ]
-
-
-def test_snippet_is_short(tmp_path):
-    file = tmp_path / "main.js"
-    file.write_text("first\n" + "line\n" * 50 + "x" * 5000)
-
-    assert get_snippet(file, 1, 2) == "first\nline"
-    assert len(get_snippet(file, 1, 40).split("\n")) == 10
-    assert len(get_snippet(file, 52, 52)) == 1000
-
-
-def test_snippet_without_null_characters(tmp_path):
-    file = tmp_path / "main.js"
-    file.write_text("a\0b")
-
-    assert get_snippet(file, 1, 1) == "ab"

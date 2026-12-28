@@ -9,6 +9,7 @@ from auth import get_access_token
 from combine import combine_findings
 from database import SessionLocal
 from fetch import download_code, get_changed_files
+from lizard_analyzer import run_lizard
 from matching import get_fingerprint, mark_introduced
 from models import Analysis, Finding, User
 from semgrep_analyzer import run_semgrep
@@ -16,6 +17,9 @@ from semgrep_analyzer import run_semgrep
 REDIS_URL = os.environ["REDIS_URL"]
 
 celery_app = Celery("worker", broker=REDIS_URL)
+
+# Each one takes the folder with the code and returns a list of findings
+ANALYZERS = [run_semgrep, run_lizard]
 
 
 def analyze_version(
@@ -34,7 +38,7 @@ def analyze_version(
     if not files:
         return []
     code = download_code(access_token, repo, commit, files, folder)
-    findings = run_semgrep(code)
+    findings = [finding for analyzer in ANALYZERS for finding in analyzer(code)]
     for finding in findings:
         # Using the new name in both versions lets renamed files match
         file = renames.get(finding.file, finding.file)
