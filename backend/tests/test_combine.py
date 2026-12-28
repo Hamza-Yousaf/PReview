@@ -15,6 +15,7 @@ def found(rule, start, end, severity="Medium", category="Security", file="main.p
         start_line=start,
         end_line=end,
         snippet=f"Lines {start} to {end}",
+        snippet_start=start - 3,
     )
 
 
@@ -73,8 +74,9 @@ def test_covers_all_the_lines(analyze):
     [finding] = analyze([], [found("a", 19, 19, "High"), found("b", 17, 19)])
 
     assert (finding.start_line, finding.end_line) == (17, 19)
-    # The snippet starts at the same line as the finding
+    # The snippet includes the finding's first line
     assert finding.snippet == "Lines 17 to 19"
+    assert finding.snippet_start == 14
 
 
 def test_lines_that_partly_overlap(analyze):

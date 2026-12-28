@@ -47,6 +47,7 @@ def run_semgrep(code: Path) -> list[Finding]:
 def to_finding(match: dict, code: Path) -> Finding:
     """Convert a Semgrep result to our own format."""
     start, end = match["start"]["line"], match["end"]["line"]
+    snippet, snippet_start = get_snippet(code / match["path"], start, end)
     return Finding(
         rule=match["check_id"],
         severity=SEVERITIES[match["extra"]["severity"]],
@@ -55,5 +56,6 @@ def to_finding(match: dict, code: Path) -> Finding:
         file=match["path"],
         start_line=start,
         end_line=end,
-        snippet=get_snippet(code / match["path"], start, end),
+        snippet=snippet,
+        snippet_start=snippet_start,
     )

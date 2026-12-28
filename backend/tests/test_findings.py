@@ -45,7 +45,8 @@ def add_finding(
         file=file,
         start_line=line,
         end_line=line + 1,
-        snippet="db.execute(query)",
+        snippet="query = name\ndb.execute(query)",
+        snippet_start=line - 1,
         introduced=introduced,
         other_messages=["Unsafe SQL"],
     )
@@ -89,6 +90,9 @@ def test_returns_findings(client, db, user):
                 "version": None,
                 "fixed_version": None,
                 "advisory_url": None,
+                "advisory_details": None,
+                "snippet": "query = name\ndb.execute(query)",
+                "snippet_start": 2,
             }
         ],
         "files": ["main.py"],
@@ -102,6 +106,7 @@ def test_returns_the_package(client, db, user):
         "version": "4.17.11",
         "fixed_version": "4.17.12",
         "advisory_url": "https://osv.dev/GHSA-1",
+        "advisory_details": "Merging can **change** other objects.",
     }
     finding = add_finding(db, analysis)
     for name, value in details.items():

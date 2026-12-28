@@ -115,6 +115,7 @@ def to_finding(package: dict, group: dict, path: Path, code: Path) -> Finding:
         version=version,
         fixed_version=get_fixed_version(package["package"], advisories),
         advisory_url=f"https://osv.dev/{rule}",
+        advisory_details=main.get("details"),
     )
 
 

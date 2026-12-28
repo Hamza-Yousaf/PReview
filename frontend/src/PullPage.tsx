@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import Markdown from 'react-markdown'
 import { Link, useParams } from 'react-router'
-import remarkGfm from 'remark-gfm'
 import AnalysisPanel from './AnalysisPanel'
 import ChangedFiles from './ChangedFiles'
+import MarkdownText from './MarkdownText'
 import PullStatus, { type Status } from './PullStatus'
 
 type Commit = {
@@ -81,7 +80,11 @@ function PullDetails({ pull }: { pull: Pull }) {
       <AnalysisPanel />
 
       <h2 className="mt-6 mb-2 text-lg font-semibold">Description</h2>
-      {pull.description ? <Description text={pull.description} /> : <p>No description.</p>}
+      {pull.description ? (
+        <MarkdownText text={pull.description} />
+      ) : (
+        <p>No description.</p>
+      )}
 
       <h2 className="mt-6 mb-2 text-lg font-semibold">Commits</h2>
       <ul className="divide-y divide-gray-200 rounded border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
@@ -100,17 +103,6 @@ function PullDetails({ pull }: { pull: Pull }) {
       <h2 className="mt-6 mb-2 text-lg font-semibold">Changed files</h2>
       <ChangedFiles />
     </>
-  )
-}
-
-function Description({ text }: { text: string }) {
-  return (
-    <div className="markdown">
-      {/* Anyone can write a description, so HTML in it is never rendered */}
-      <Markdown remarkPlugins={[remarkGfm]} skipHtml>
-        {text}
-      </Markdown>
-    </div>
   )
 }
 

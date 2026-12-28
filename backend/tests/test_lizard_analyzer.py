@@ -27,7 +27,8 @@ def test_finds_a_complex_function(tmp_path):
     assert "12" in finding.message
     assert finding.file == "src/main.py"
     assert (finding.start_line, finding.end_line) == (4, 27)
-    assert finding.snippet.startswith("def busy(x):\n")
+    assert finding.snippet.startswith("import os\n\n\ndef busy(x):\n")
+    assert finding.snippet_start == 1
 
 
 @pytest.mark.parametrize(
