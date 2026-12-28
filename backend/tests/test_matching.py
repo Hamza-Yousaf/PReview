@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import select
 
 import worker
-from matching import get_fingerprint, mark_introduced
+from analysis.matching import get_fingerprint, mark_introduced
 from models import Finding
 
 

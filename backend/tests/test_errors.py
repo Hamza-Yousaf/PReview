@@ -5,10 +5,10 @@ from kombu.exceptions import OperationalError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from auth import get_access_token, get_current_user
 from database import get_db
 from main import app
 from models import User
+from routes.auth import get_access_token, get_current_user
 
 ORIGIN = {"Origin": "http://localhost:5173"}
 
@@ -98,8 +98,8 @@ def test_queue_down(client, db, monkeypatch):
     db.add(user)
     db.commit()
     app.dependency_overrides[get_current_user] = lambda: user
-    monkeypatch.setattr("analyses.get_commits", lambda *args: ("head", "base"))
-    monkeypatch.setattr("analyses.run_analysis.delay", delay)
+    monkeypatch.setattr("routes.analyses.get_commits", lambda *args: ("head", "base"))
+    monkeypatch.setattr("routes.analyses.run_analysis.delay", delay)
     url = "/repos/octocat/hello/pulls/1/analyses"
 
     response = client.post(url)
@@ -115,7 +115,7 @@ def test_unexpected_error_hides_the_details(client, monkeypatch):
     def get(*args, **kwargs):
         raise ValueError("internal details")
 
-    monkeypatch.setattr("pulls.github.get", get)
+    monkeypatch.setattr("routes.pulls.github.get", get)
 
     response = client.get("/repos/octocat/website/pulls", headers=ORIGIN)
 

@@ -1,6 +1,6 @@
 import pytest
 
-from lizard_analyzer import run_lizard
+from analysis.lizard_analyzer import run_lizard
 
 
 def python_function(name, score, indent=""):

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { useApi } from './api'
-import ErrorMessage from './ErrorMessage'
+import ErrorMessage from './components/ErrorMessage'
 
 afterEach(cleanup)
 

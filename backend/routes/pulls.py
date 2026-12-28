@@ -3,8 +3,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 
 import github
-from auth import get_access_token
 from diff import parse_patch
+from routes.auth import get_access_token
 
 router = APIRouter()
 

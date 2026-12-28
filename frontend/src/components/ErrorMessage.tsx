@@ -1,4 +1,4 @@
-import { API_URL, type ApiError } from './api'
+import { API_URL, type ApiError } from '../api'
 
 // Shows what went wrong and what the user can do about it
 function ErrorMessage({ error, onRetry }: { error: ApiError; onRetry: () => void }) {

@@ -9,13 +9,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
-import analyses
-import auth
-import pulls
-import repos
 from database import get_db
 from errors import add_error_handlers
 from logs import log_request, set_up_logging
+from routes import analyses, auth, pulls, repos
 from settings import FRONTEND_URL, SESSION_SECRET
 from worker import REDIS_URL, celery_app
 

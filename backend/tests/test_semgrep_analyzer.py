@@ -4,22 +4,22 @@ from pathlib import Path
 
 import pytest
 
-import semgrep_analyzer
-from semgrep_analyzer import run_semgrep
+from analysis import semgrep_analyzer
+from analysis.semgrep_analyzer import run_semgrep
 
-OUR_RULES = str(Path(semgrep_analyzer.__file__).parent / "rules")
+OUR_RULES = str(Path(semgrep_analyzer.__file__).parent.parent / "rules")
 
 
 @pytest.fixture
 def our_rules(monkeypatch):
     # The published rules only exist in the Docker image
-    monkeypatch.setattr("semgrep_analyzer.RULES", [OUR_RULES])
+    monkeypatch.setattr("analysis.semgrep_analyzer.RULES", [OUR_RULES])
 
 
 def fake_output(monkeypatch, *matches):
     output = json.dumps({"results": matches}).encode()
     monkeypatch.setattr(
-        "semgrep_analyzer.subprocess.run",
+        "analysis.semgrep_analyzer.subprocess.run",
         lambda command, **kwargs: subprocess.CompletedProcess(command, 0, output),
     )
 
@@ -63,7 +63,7 @@ def test_finds_nothing(our_rules, tmp_path):
 
 
 def test_semgrep_failure_is_an_error(monkeypatch, tmp_path):
-    monkeypatch.setattr("semgrep_analyzer.RULES", ["/does-not-exist"])
+    monkeypatch.setattr("analysis.semgrep_analyzer.RULES", ["/does-not-exist"])
 
     with pytest.raises(subprocess.CalledProcessError):
         run_semgrep(tmp_path)
@@ -77,7 +77,7 @@ def test_secrets_are_not_passed_on(monkeypatch, tmp_path):
         return subprocess.CompletedProcess(command, 0, b'{"results": []}')
 
     monkeypatch.setenv("ENCRYPTION_KEY", "secret")
-    monkeypatch.setattr("semgrep_analyzer.subprocess.run", run)
+    monkeypatch.setattr("analysis.semgrep_analyzer.subprocess.run", run)
 
     run_semgrep(tmp_path)
 

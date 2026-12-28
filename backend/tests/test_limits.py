@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 import worker
-from auth import get_access_token, get_current_user
 from main import app
 from models import Analysis, Finding, User
+from routes.auth import get_access_token, get_current_user
 
 URL = "/repos/octocat/hello/pulls/1/analyses"
 API = "https://api.github.com/repos/octocat/hello"
@@ -32,7 +32,7 @@ def client(db):
 @pytest.fixture
 def queued(monkeypatch):
     ids = []
-    monkeypatch.setattr("analyses.run_analysis.delay", ids.append)
+    monkeypatch.setattr("routes.analyses.run_analysis.delay", ids.append)
     return ids
 
 

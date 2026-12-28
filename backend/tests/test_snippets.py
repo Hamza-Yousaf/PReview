@@ -1,6 +1,6 @@
 import pytest
 
-from snippets import get_snippet
+from analysis.snippets import get_snippet
 
 
 @pytest.fixture

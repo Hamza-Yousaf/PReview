@@ -3,14 +3,14 @@ import os
 import subprocess
 from pathlib import Path
 
+from analysis.snippets import get_snippet
 from models import Finding
-from snippets import get_snippet
 
 RULES = [
     # Published rules, downloaded and combined in the Dockerfile
     "/semgrep-rules.json",
     # Our own rules
-    str(Path(__file__).parent / "rules"),
+    str(Path(__file__).parent.parent / "rules"),
 ]
 
 SEVERITIES = {

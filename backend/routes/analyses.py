@@ -9,12 +9,12 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from auth import CurrentUser, get_access_token
+from analysis.matching import compare_findings
 from database import get_db
 from fetch import get_commits
 from logs import current_analysis
-from matching import compare_findings
 from models import CATEGORIES, SEVERITIES, Analysis, Finding, User
+from routes.auth import CurrentUser, get_access_token
 from worker import run_analysis
 
 logger = logging.getLogger(__name__)

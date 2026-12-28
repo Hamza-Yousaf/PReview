@@ -2,7 +2,7 @@ from collections import defaultdict
 from itertools import zip_longest
 from pathlib import Path
 
-from lizard_analyzer import get_message, measure_functions
+from analysis.lizard_analyzer import get_message, measure_functions
 from models import Finding
 
 # The scores of the functions in each file, by file and function name.

@@ -10,19 +10,19 @@ from celery.signals import setup_logging, worker_init
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from auth import get_access_token
-from combine import combine_findings
-from complexity import compare_complexity, get_scores
+from analysis.combine import combine_findings
+from analysis.complexity import compare_complexity, get_scores
+from analysis.lizard_analyzer import run_lizard
+from analysis.matching import get_fingerprint, mark_introduced
+from analysis.osv_analyzer import run_osv_scanner
+from analysis.semgrep_analyzer import run_semgrep
 from database import SessionLocal, engine
 from errors import get_reason
 from fetch import download_code, get_changed_files
 from limits import time_limit
-from lizard_analyzer import run_lizard
 from logs import current_analysis, set_up_logging
-from matching import get_fingerprint, mark_introduced
 from models import Analysis, Finding, User
-from osv_analyzer import run_osv_scanner
-from semgrep_analyzer import run_semgrep
+from routes.auth import get_access_token
 from settings import ANALYZER_TIMEOUT
 
 REDIS_URL = os.environ["REDIS_URL"]

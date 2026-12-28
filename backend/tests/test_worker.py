@@ -2,10 +2,10 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 import worker
-from lizard_analyzer import run_lizard
+from analysis.lizard_analyzer import run_lizard
+from analysis.osv_analyzer import run_osv_scanner
+from analysis.semgrep_analyzer import run_semgrep
 from models import Analysis, Finding
-from osv_analyzer import run_osv_scanner
-from semgrep_analyzer import run_semgrep
 
 
 def make_finding(file="main.py"):

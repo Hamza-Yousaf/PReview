@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 import github
-from auth import get_access_token
+from routes.auth import get_access_token
 from settings import GITHUB_APP_SLUG
 
 router = APIRouter()

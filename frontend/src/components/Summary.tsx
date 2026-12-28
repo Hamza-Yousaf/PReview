@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import { Link } from 'react-router'
-import { useApi } from './api'
+import { useApi } from '../api'
 import ErrorMessage from './ErrorMessage'
 
 // Such as { High: 2, Medium: 1 }, without the zeros

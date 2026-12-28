@@ -9,10 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import NoResultFound
 
 import worker
-from auth import get_access_token, get_current_user
 from logs import JsonFormatter, current_analysis
 from main import app
 from models import Analysis, Finding, User
+from routes.auth import get_access_token, get_current_user
 
 CODE = "password = 'code-from-the-repo'"
 
@@ -33,8 +33,8 @@ def client(db, monkeypatch):
     # The db fixture clears these at the end
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_access_token] = lambda: "token"
-    monkeypatch.setattr("analyses.get_commits", lambda *args: ("head", "base"))
-    monkeypatch.setattr("analyses.run_analysis.delay", lambda analysis_id: None)
+    monkeypatch.setattr("routes.analyses.get_commits", lambda *args: ("head", "base"))
+    monkeypatch.setattr("routes.analyses.run_analysis.delay", lambda analysis_id: None)
     return TestClient(app)
 
 
@@ -140,7 +140,7 @@ def test_unexpected_errors_are_logged(client, monkeypatch, lines):
     def get(*args, **kwargs):
         raise ValueError("internal details")
 
-    monkeypatch.setattr("pulls.github.get", get)
+    monkeypatch.setattr("routes.pulls.github.get", get)
 
     client.get("/repos/octocat/website/pulls")
 
