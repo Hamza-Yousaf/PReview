@@ -4,8 +4,7 @@ from typing import Any
 import httpx
 from fastapi import HTTPException
 
-# httpx logs every URL, and download links can contain a token
-logging.getLogger("httpx").setLevel(logging.WARNING)
+logger = logging.getLogger(__name__)
 
 
 def get(access_token: str, url: str, **options: Any) -> httpx.Response:
@@ -31,7 +30,22 @@ def get(access_token: str, url: str, **options: Any) -> httpx.Response:
     ):
         raise HTTPException(429, "GitHub's rate limit was reached. Try again later.")
     if not response.is_success:
-        raise HTTPException(502, f"GitHub returned an error ({response.status_code}).")
+        logger.warning(
+            "GitHub returned %s for %s: %s",
+            response.status_code,
+            url,
+            # Long enough for GitHub's explanation
+            response.text[:300],
+        )
+    if response.status_code == 403:
+        raise HTTPException(
+            403, "GitHub refused access. Check the permissions of your GitHub App."
+        )
+    if not response.is_success:
+        raise HTTPException(
+            502,
+            f"GitHub returned an error ({response.status_code}). Please try again.",
+        )
     return response
 
 

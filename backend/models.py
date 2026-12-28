@@ -63,6 +63,9 @@ class Analysis(Base):
     failed_analyzers: Mapped[list[str]] = mapped_column(
         ARRAY(String), server_default="{}"
     )
+    # Why the analysis could not run, written for the user. Empty if it could,
+    # and for analyses saved before this was added
+    error: Mapped[str | None]
 
 
 class Finding(Base):

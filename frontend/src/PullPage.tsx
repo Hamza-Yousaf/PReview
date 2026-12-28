@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import AnalysisPanel from './AnalysisPanel'
+import { useApi } from './api'
 import ChangedFiles from './ChangedFiles'
+import ErrorMessage from './ErrorMessage'
 import MarkdownText from './MarkdownText'
 import PullStatus, { type Status } from './PullStatus'
 
@@ -27,38 +28,21 @@ type Pull = {
 
 function PullPage() {
   const { owner, name, number } = useParams()
-  const [pull, setPull] = useState<Pull | null>(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    async function loadPull() {
-      try {
-        const response = await fetch(
-          `http://localhost:8000/repos/${owner}/${name}/pulls/${number}`,
-          { credentials: 'include' },
-        )
-        const data = await response.json()
-        if (response.ok) {
-          setPull(data)
-        } else if (response.status === 422) {
-          // The number in the URL is not a number
-          setError('Pull request not found.')
-        } else {
-          setError(data.detail)
-        }
-      } catch {
-        setError('Could not load the pull request. Please try again.')
-      }
-    }
-    loadPull()
-  }, [owner, name, number])
+  const {
+    data: pull,
+    error,
+    retry,
+  } = useApi<Pull>(`/repos/${owner}/${name}/pulls/${number}`)
+  // The number in the URL is not a number
+  const invalid = error?.status === 422
 
   return (
     <>
       <Link to={`/repos/${owner}/${name}`} className="text-sm underline">
         {owner}/{name}
       </Link>
-      {error && <p role="alert">{error}</p>}
+      {invalid && <p role="alert">Pull request not found.</p>}
+      {error && !invalid && <ErrorMessage error={error} onRetry={retry} />}
       {!pull && !error && <p>Loading...</p>}
       {pull && <PullDetails pull={pull} />}
     </>

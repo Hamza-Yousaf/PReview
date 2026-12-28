@@ -143,8 +143,7 @@ def test_download_failure_names_no_analyzer(db, monkeypatch, analysis):
 
     monkeypatch.setattr("worker.download_code", download_code)
 
-    with pytest.raises(ValueError):
-        worker.run_analysis(analysis_id)
+    worker.run_analysis(analysis_id)
 
     analysis = db.get_one(Analysis, analysis_id)
     assert analysis.status == "failed"

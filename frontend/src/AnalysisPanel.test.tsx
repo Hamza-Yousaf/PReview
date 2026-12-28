@@ -21,6 +21,7 @@ function analysis(status: string, failed_analyzers: string[] = []) {
     status,
     head_commit: 'abcdef1234567890',
     failed_analyzers,
+    error: null as string | null,
     findings: 0,
     introduced: 0 as number | null,
   }
@@ -435,4 +436,51 @@ test('uses the commit of a new analysis as the current one', async () => {
   expect(screen.getByRole('status').textContent).not.toContain('Outdated')
   expect(rows()).toHaveLength(1)
   expect(rows()[0].textContent).toContain('Outdated')
+})
+
+test('says why an analysis failed', async () => {
+  const error = 'Could not reach GitHub. Please try again.'
+  await openPanel({ latest: { ...analysis('failed'), error } })
+
+  expect(screen.getByRole('alert').textContent).toBe(error)
+  expect(button().disabled).toBe(false)
+})
+
+test('starts the analysis again after an error', async () => {
+  let attempts = 0
+  const api = {
+    latest: null as object | null,
+    start: () => {
+      attempts += 1
+      if (attempts === 1) {
+        return Response.json({ detail: 'No Redis.', retry: true }, { status: 503 })
+      }
+      api.latest = analysis('queued')
+      return Response.json(api.latest, { status: 202 })
+    },
+  }
+  await openPanel(api)
+  fireEvent.click(button())
+  await wait(0)
+  expect(screen.getByRole('alert').textContent).toBe('No Redis.')
+
+  fireEvent.click(screen.getByText('Try again'))
+  await wait(0)
+
+  expect(screen.getByRole('status').textContent).toContain('queued')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('keeps following an analysis after a failed request', async () => {
+  const api = { latest: analysis('running') }
+  const fetch = await openPanel(api)
+  fetch.mockRejectedValueOnce(new Error('offline'))
+  await wait(2000)
+  expect(screen.getByRole('alert').textContent).toContain('Could not reach the API')
+
+  api.latest = analysis('failed')
+  await wait(2000)
+
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('failed', shown)).toBeTruthy()
 })

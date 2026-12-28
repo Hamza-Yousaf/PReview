@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useParams } from 'react-router'
+import { useApi } from './api'
+import ErrorMessage from './ErrorMessage'
 
 type Line = {
   type: 'header' | 'added' | 'deleted' | 'unchanged' | 'note'
@@ -30,36 +32,17 @@ const signs = { header: '', added: '+', deleted: '-', unchanged: '', note: '' }
 
 function ChangedFiles() {
   const { owner, name, number } = useParams()
-  const [files, setFiles] = useState<ChangedFile[] | null>(null)
-  const [error, setError] = useState('')
+  const { data, error, retry } = useApi<{ files: ChangedFile[] }>(
+    `/repos/${owner}/${name}/pulls/${number}/files`,
+  )
 
-  useEffect(() => {
-    async function loadFiles() {
-      try {
-        const response = await fetch(
-          `http://localhost:8000/repos/${owner}/${name}/pulls/${number}/files`,
-          { credentials: 'include' },
-        )
-        const data = await response.json()
-        if (response.ok) {
-          setFiles(data.files)
-        } else {
-          setError(data.detail)
-        }
-      } catch {
-        setError('Could not load the changed files. Please try again.')
-      }
-    }
-    loadFiles()
-  }, [owner, name, number])
-
-  if (error) return <p role="alert">{error}</p>
-  if (!files) return <p>Loading files...</p>
-  if (files.length === 0) return <p>No files changed.</p>
+  if (error) return <ErrorMessage error={error} onRetry={retry} />
+  if (!data) return <p>Loading files...</p>
+  if (data.files.length === 0) return <p>No files changed.</p>
 
   return (
     <ul className="divide-y divide-gray-200 rounded border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
-      {files.map((file) => (
+      {data.files.map((file) => (
         <FileItem key={file.name} file={file} />
       ))}
     </ul>

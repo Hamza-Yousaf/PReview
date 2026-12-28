@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { useApi } from './api'
+import ErrorMessage from './ErrorMessage'
 import Filters from './Filters'
 import FindingDetails from './FindingDetails'
 
@@ -36,8 +38,6 @@ const colors = {
 }
 
 type Result = {
-  // The filters these findings match
-  query: string
   findings: Finding[]
   // Every file with findings, whatever the filters are
   files: string[]
@@ -47,8 +47,6 @@ type Result = {
 function Findings(props: { analysisId: number; headCommit: string; partial: boolean }) {
   const { analysisId, headCommit, partial } = props
   const [searchParams] = useSearchParams()
-  const [result, setResult] = useState<Result | null>(null)
-  const [error, setError] = useState('')
 
   // Only the filters, without anything else in the URL
   const filters = new URLSearchParams()
@@ -58,40 +56,24 @@ function Findings(props: { analysisId: number; headCommit: string; partial: bool
   }
   const query = filters.toString()
 
-  useEffect(() => {
-    // Set when the filters change before the answer arrives
-    let outdated = false
+  const path = `/analyses/${analysisId}/findings`
+  const {
+    data: result,
+    error,
+    loading,
+    retry,
+  } = useApi<Result>(query ? `${path}?${query}` : path)
 
-    async function loadFindings() {
-      const url = `http://localhost:8000/analyses/${analysisId}/findings`
-      try {
-        const response = await fetch(query ? `${url}?${query}` : url, {
-          credentials: 'include',
-        })
-        const data = await response.json()
-        if (outdated) return
-        if (response.ok) {
-          setResult({ query, findings: data.findings, files: data.files })
-          setError('')
-        } else if (response.status === 422) {
-          setError('The filters in the URL are not valid.')
-        } else {
-          setError(data.detail)
-        }
-      } catch {
-        if (!outdated) setError('Could not load the findings. Please try again.')
-      }
+  function errorMessage() {
+    if (!error) return null
+    // A filter in the URL has a value that doesn't exist
+    if (error.status === 422) {
+      return <p role="alert">The filters in the URL are not valid.</p>
     }
-    loadFindings()
-
-    return () => {
-      outdated = true
-    }
-  }, [analysisId, query])
-
-  if (!result) {
-    return error ? <p role="alert">{error}</p> : <p>Loading findings...</p>
+    return <ErrorMessage error={error} onRetry={retry} />
   }
+
+  if (!result) return errorMessage() ?? <p>Loading findings...</p>
   if (result.files.length === 0) {
     return (
       <p>
@@ -106,8 +88,8 @@ function Findings(props: { analysisId: number; headCommit: string; partial: bool
     <>
       <Filters files={result.files} active={query !== ''} />
       {error ? (
-        <p role="alert">{error}</p>
-      ) : result.query !== query ? (
+        errorMessage()
+      ) : loading ? (
         <p className="mt-4">Loading findings...</p>
       ) : (
         <FindingGroups

@@ -17,6 +17,7 @@ TOKENS = {
     "refresh_token": "refresh-123",
     "expires_in": 28800,
 }
+LOGIN_ERROR = "http://localhost:5173?login_error"
 PROFILE = {
     "id": 1,
     "login": "octocat",
@@ -94,14 +95,15 @@ def test_wrong_state(client):
 
     response = client.get("/auth/callback", params={"code": "abc", "state": "wrong"})
 
-    assert response.status_code == 400
+    # The browser opened this page itself, so it goes back to the login page
+    assert response.headers["location"] == f"{LOGIN_ERROR}=expired"
     assert client.get("/auth/me").status_code == 401
 
 
 def test_callback_without_login(client):
     response = client.get("/auth/callback", params={"code": "abc"})
 
-    assert response.status_code == 400
+    assert response.headers["location"] == f"{LOGIN_ERROR}=expired"
 
 
 def test_cancelled_login(client):
@@ -115,13 +117,25 @@ def test_cancelled_login(client):
     assert client.get("/auth/me").status_code == 401
 
 
+def test_github_unreachable_during_login(client, monkeypatch):
+    def post(url, **kwargs):
+        raise httpx.ConnectError("No connection")
+
+    monkeypatch.setattr("auth.httpx.post", post)
+    state = start_login(client)
+
+    response = client.get("/auth/callback", params={"code": "abc", "state": state})
+
+    assert response.headers["location"] == f"{LOGIN_ERROR}=github"
+
+
 def test_github_rejects_the_code(client, monkeypatch):
     fake_github(monkeypatch, {"error": "bad_verification_code"})
     state = start_login(client)
 
     response = client.get("/auth/callback", params={"code": "abc", "state": state})
 
-    assert response.status_code == 502
+    assert response.headers["location"] == f"{LOGIN_ERROR}=github"
     assert client.get("/auth/me").status_code == 401
 
 

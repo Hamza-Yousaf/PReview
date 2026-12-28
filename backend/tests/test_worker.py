@@ -1,6 +1,5 @@
-import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 
 import worker
 from lizard_analyzer import run_lizard
@@ -117,11 +116,29 @@ def test_analysis_fails(db, monkeypatch, analysis):
 
     monkeypatch.setattr("worker.download_code", download_code)
 
-    with pytest.raises(ValueError):
-        worker.run_analysis(analysis_id)
+    worker.run_analysis(analysis_id)
 
-    assert db.get_one(Analysis, analysis_id).status == "failed"
+    failed = db.get_one(Analysis, analysis_id)
+    assert failed.status == "failed"
+    # The details are only in the logs
+    assert failed.error
+    assert "Something broke" not in failed.error
     assert not folders[0].parent.exists()
+
+
+def test_failed_analysis_says_what_github_said(db, monkeypatch, analysis):
+    analysis_id = analysis.id
+
+    def get_changed_files(*args):
+        raise HTTPException(429, "GitHub's rate limit was reached.")
+
+    monkeypatch.setattr("worker.get_changed_files", get_changed_files)
+
+    worker.run_analysis(analysis_id)
+
+    failed = db.get_one(Analysis, analysis_id)
+    assert failed.status == "failed"
+    assert failed.error == "GitHub's rate limit was reached."
 
 
 def test_analysis_fails_when_findings_cannot_be_saved(db, monkeypatch, analysis):
@@ -142,8 +159,7 @@ def test_analysis_fails_when_findings_cannot_be_saved(db, monkeypatch, analysis)
         "worker.ANALYZERS", {"Semgrep": lambda code: [make_finding(), bad_finding]}
     )
 
-    with pytest.raises(IntegrityError):
-        worker.run_analysis(analysis_id)
+    worker.run_analysis(analysis_id)
 
     assert db.get_one(Analysis, analysis_id).status == "failed"
     assert db.scalars(select(Finding)).all() == []
