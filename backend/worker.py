@@ -15,6 +15,7 @@ from fetch import download_code, get_changed_files
 from lizard_analyzer import run_lizard
 from matching import get_fingerprint, mark_introduced
 from models import Analysis, Finding, User
+from osv_analyzer import run_osv_scanner
 from semgrep_analyzer import run_semgrep
 
 REDIS_URL = os.environ["REDIS_URL"]
@@ -24,7 +25,11 @@ celery_app = Celery("worker", broker=REDIS_URL)
 logger = logging.getLogger(__name__)
 
 # Each one takes the folder with the code and returns a list of findings
-ANALYZERS = {"Semgrep": run_semgrep, "Lizard": run_lizard}
+ANALYZERS = {
+    "Semgrep": run_semgrep,
+    "Lizard": run_lizard,
+    "OSV-Scanner": run_osv_scanner,
+}
 
 
 def run_analyzer(
