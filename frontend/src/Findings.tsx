@@ -12,6 +12,12 @@ type Finding = {
   end_line: number
   // Null for analyses from before findings were matched
   introduced: boolean | null
+  // Only dependency findings have these four
+  package: string | null
+  version: string | null
+  // Also null when no version has a fix
+  fixed_version: string | null
+  advisory_url: string | null
 }
 
 const colors = {
@@ -114,7 +120,29 @@ function FindingList({ findings }: { findings: Finding[] }) {
             </span>{' '}
             {finding.category}
           </p>
+          {finding.package && (
+            <p className="font-semibold">
+              {finding.package} {finding.version}
+            </p>
+          )}
           <p>{finding.message}</p>
+          {finding.package && (
+            <p className="text-sm">
+              {finding.fixed_version
+                ? `Fixed in ${finding.fixed_version}`
+                : 'No fixed version is known'}
+            </p>
+          )}
+          {finding.advisory_url && (
+            <a
+              href={finding.advisory_url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm underline"
+            >
+              View advisory
+            </a>
+          )}
           {finding.other_messages.length > 0 && (
             <details className="my-1 text-sm">
               <summary className="cursor-pointer">
@@ -129,8 +157,14 @@ function FindingList({ findings }: { findings: Finding[] }) {
             </details>
           )}
           <p className="font-mono text-sm text-gray-600 dark:text-gray-400">
-            {finding.file}:{finding.start_line}
-            {finding.end_line > finding.start_line && `-${finding.end_line}`}
+            {finding.file}
+            {/* A vulnerable package is not on a line */}
+            {!finding.package && (
+              <>
+                :{finding.start_line}
+                {finding.end_line > finding.start_line && `-${finding.end_line}`}
+              </>
+            )}
           </p>
         </li>
       ))}

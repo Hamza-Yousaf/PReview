@@ -11,8 +11,8 @@ def get_fingerprint(finding: Finding, code: Path, file: str) -> str:
     The file is the name to use in the ID, which can differ from the finding's.
     """
     if finding.category == "Dependency":
-        # The message holds the package and version, which matter instead of the line
-        content = finding.message
+        # The problem is in the package, so the line doesn't matter
+        content = f"{finding.package} {finding.version}"
     else:
         text = (code / finding.file).read_text(encoding="utf-8", errors="replace")
         # The snippet can be cut short, so the lines are read in full

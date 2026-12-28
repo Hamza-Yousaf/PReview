@@ -14,7 +14,9 @@ def fake_osv_scanner(code):
             rule=rule,
             severity="High",
             category="Dependency",
-            message=f"{package} has a vulnerability ({rule})",
+            message="Bad merge",
+            package=package.split("@")[0],
+            version=package.split("@")[1],
             file=path.relative_to(code).as_posix(),
             start_line=1,
             end_line=1,
@@ -45,7 +47,7 @@ def analyze(db, monkeypatch, analysis):
         monkeypatch.setattr("worker.ANALYZERS", {"OSV-Scanner": fake_osv_scanner})
         worker.run_analysis(analysis.id)
         return sorted(
-            (finding.message.split()[0], finding.rule, finding.introduced)
+            (f"{finding.package}@{finding.version}", finding.rule, finding.introduced)
             for finding in db.scalars(select(Finding))
         )
 

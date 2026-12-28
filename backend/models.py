@@ -89,3 +89,9 @@ class Finding(Base):
     # Only complexity findings have these two
     function: Mapped[str | None]
     complexity: Mapped[int | None]
+    # Only dependency findings have these four
+    package: Mapped[str | None]
+    version: Mapped[str | None]
+    # Also empty when no version has a fix
+    fixed_version: Mapped[str | None]
+    advisory_url: Mapped[str | None]

@@ -21,6 +21,22 @@ function finding(
     end_line: 9,
     introduced,
     other_messages: [] as string[],
+    package: null as string | null,
+    version: null as string | null,
+    fixed_version: null as string | null,
+    advisory_url: null as string | null,
+  }
+}
+
+function vulnerability(fixedVersion: string | null) {
+  return {
+    ...finding(1, 'Critical', 'Dependency', 'web/package-lock.json'),
+    start_line: 1,
+    end_line: 1,
+    package: 'lodash',
+    version: '4.17.11',
+    fixed_version: fixedVersion,
+    advisory_url: 'https://osv.dev/GHSA-1',
   }
 }
 
@@ -140,6 +156,44 @@ test('shows the last line only when there are several', async () => {
 
   expect(await screen.findByText('a.py:7-9')).toBeTruthy()
   expect(screen.getByText('b.py:7')).toBeTruthy()
+})
+
+test('shows the package, the fix and the advisory', async () => {
+  openFindings(async () => Response.json({ findings: [vulnerability('4.17.12')] }))
+
+  const item = await screen.findByRole('listitem')
+
+  for (const text of [
+    'Critical',
+    'Dependency',
+    'lodash',
+    '4.17.11',
+    '4.17.12',
+    'Problem 1',
+    'web/package-lock.json',
+  ]) {
+    expect(item.textContent).toContain(text)
+  }
+  // The problem is not on a line
+  expect(item.textContent).not.toContain('package-lock.json:')
+  expect(screen.getByRole('link').getAttribute('href')).toBe('https://osv.dev/GHSA-1')
+})
+
+test('says so when no fixed version is known', async () => {
+  openFindings(async () => Response.json({ findings: [vulnerability(null)] }))
+
+  expect(await screen.findByText(/no fixed version/i)).toBeTruthy()
+  expect(screen.queryByText(/null/)).toBeNull()
+})
+
+test('shows dependency findings from before packages were saved', async () => {
+  openFindings(async () =>
+    Response.json({ findings: [finding(1, 'High', 'Dependency', 'uv.lock')] }),
+  )
+
+  expect(await screen.findByText('Problem 1')).toBeTruthy()
+  expect(screen.queryByText(/fixed version/i)).toBeNull()
+  expect(screen.queryByRole('link')).toBeNull()
 })
 
 test('says so when every problem was already there', async () => {

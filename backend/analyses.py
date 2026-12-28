@@ -27,6 +27,11 @@ class FindingResponse(BaseModel):
     end_line: int
     # Empty for findings saved before matching was added
     introduced: bool | None
+    # Only dependency findings have these four
+    package: str | None
+    version: str | None
+    fixed_version: str | None
+    advisory_url: str | None
 
 
 class FindingsResponse(BaseModel):

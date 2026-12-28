@@ -3,6 +3,10 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from typing import Any
+
+import semver
+from packaging.version import Version
 
 from models import Finding
 
@@ -82,21 +86,24 @@ def is_pinned(package: dict, path: Path) -> bool:
 def to_finding(package: dict, group: dict, path: Path, code: Path) -> Finding:
     """Convert a vulnerability of a package to our own format."""
     name, version = package["package"]["name"], package["package"]["version"]
-    rule = group["ids"][0]
-    # Some databases have no summary
-    summaries = [
-        vulnerability["summary"]
-        for vulnerability in package["vulnerabilities"]
-        if vulnerability["id"] in group["ids"] and vulnerability.get("summary")
+    advisories = [
+        advisory
+        for advisory in package["vulnerabilities"]
+        if advisory["id"] in group["ids"]
     ]
-    summary = summaries[0] if summaries else "Known vulnerability"
-    message = f"{name} {version}: {summary} ({rule})"
+    # Some databases have no summary, so another one is used if possible
+    described = [advisory for advisory in advisories if advisory.get("summary")]
+    main = (described or advisories)[0]
+    rule = main["id"]
+    message = main.get("summary") or "Known vulnerability"
     score = group["max_severity"]
-    if not score and not rule.startswith("MAL-"):
+    # Any of the merged advisories can be the one that says so
+    malicious = any(id.startswith("MAL-") for id in group["ids"])
+    if not score and not malicious:
         message += ". It has no severity rating, so Medium is an estimate."
     return Finding(
         rule=rule,
-        severity=get_severity(rule, score),
+        severity=get_severity(malicious, score),
         category="Dependency",
         message=message,
         file=path.relative_to(code).as_posix(),
@@ -104,13 +111,51 @@ def to_finding(package: dict, group: dict, path: Path, code: Path) -> Finding:
         start_line=1,
         end_line=1,
         snippet="",
+        package=name,
+        version=version,
+        fixed_version=get_fixed_version(package["package"], advisories),
+        advisory_url=f"https://osv.dev/{rule}",
     )
 
 
-def get_severity(rule: str, score: str) -> str:
+def get_fixed_version(package: dict, advisories: list[dict]) -> str | None:
+    """Return the first version after the current one that has the fix, if any."""
+    current = parse_version(package["version"], package["ecosystem"])
+    if not current:
+        return None
+    # Every release line can have its own fix, such as 3.2.5 and 4.0.1
+    fixes = []
+    for advisory in advisories:
+        for affected in advisory.get("affected", []):
+            # An advisory can also list other packages, with their own fixes
+            if affected.get("package", {}).get("name") != package["name"]:
+                continue
+            for versions in affected.get("ranges", []):
+                # These hold commits instead of versions
+                if versions["type"] == "GIT":
+                    continue
+                for event in versions["events"]:
+                    fix = parse_version(event.get("fixed", ""), package["ecosystem"])
+                    if fix and fix > current:
+                        fixes.append((fix, event["fixed"]))
+    return min(fixes)[1] if fixes else None
+
+
+def parse_version(text: str, ecosystem: str) -> Any:
+    """Convert a version to an object that can be compared, or None if it's invalid.
+
+    As text, 2.10 would come before 2.9. Python and npm also have different rules.
+    """
+    try:
+        return semver.Version.parse(text) if ecosystem == "npm" else Version(text)
+    except ValueError:
+        return None
+
+
+def get_severity(malicious: bool, score: str) -> str:
     """Convert a CVSS score, from 0 to 10, to our own scale."""
-    # Malicious packages have no score
-    if rule.startswith("MAL-"):
+    # Malicious packages often have no score
+    if malicious:
         return "Critical"
     if not score:
         return "Medium"

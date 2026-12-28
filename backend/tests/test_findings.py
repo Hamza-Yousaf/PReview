@@ -77,9 +77,31 @@ def test_returns_findings(client, db, user):
                 "end_line": 4,
                 "introduced": True,
                 "other_messages": ["Unsafe SQL"],
+                "package": None,
+                "version": None,
+                "fixed_version": None,
+                "advisory_url": None,
             }
         ]
     }
+
+
+def test_returns_the_package(client, db, user):
+    analysis = add_analysis(db, user)
+    details = {
+        "package": "lodash",
+        "version": "4.17.11",
+        "fixed_version": "4.17.12",
+        "advisory_url": "https://osv.dev/GHSA-1",
+    }
+    finding = add_finding(db, analysis)
+    for name, value in details.items():
+        setattr(finding, name, value)
+    db.commit()
+
+    [result] = client.get(f"/analyses/{analysis.id}/findings").json()["findings"]
+
+    assert {name: result[name] for name in details} == details
 
 
 # Findings saved before matching was added belong to neither group
