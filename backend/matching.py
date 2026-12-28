@@ -10,11 +10,15 @@ def get_fingerprint(finding: Finding, code: Path, file: str) -> str:
 
     The file is the name to use in the ID, which can differ from the finding's.
     """
-    text = (code / finding.file).read_text(encoding="utf-8", errors="replace")
-    # The snippet can be cut short, so the lines are read in full
-    lines = text.split("\n")[finding.start_line - 1 : finding.end_line]
-    # Splitting and joining removes all whitespace
-    content = "".join("".join(lines).split())
+    if finding.category == "Dependency":
+        # The message holds the package and version, which matter instead of the line
+        content = finding.message
+    else:
+        text = (code / finding.file).read_text(encoding="utf-8", errors="replace")
+        # The snippet can be cut short, so the lines are read in full
+        lines = text.split("\n")[finding.start_line - 1 : finding.end_line]
+        # Splitting and joining removes all whitespace
+        content = "".join("".join(lines).split())
     return sha256(f"{finding.rule}\n{file}\n{content}".encode()).hexdigest()
 
 

@@ -13,8 +13,9 @@ def combine_findings(findings: list[Finding]) -> list[Finding]:
     for finding in ordered:
         if (
             problems
-            # Nested functions overlap, but each one is its own problem
-            and finding.category != "Complexity"
+            # Nested functions overlap, and a package can have several
+            # vulnerabilities, but each one is its own problem
+            and finding.category not in ["Complexity", "Dependency"]
             and get_group(problems[-1][0]) == get_group(finding)
             and finding.start_line <= last_line
         ):

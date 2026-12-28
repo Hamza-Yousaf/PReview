@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 import worker
 from lizard_analyzer import run_lizard
 from models import Analysis, Finding
+from osv_analyzer import run_osv_scanner
 from semgrep_analyzer import run_semgrep
 
 
@@ -80,8 +81,12 @@ def test_saves_findings_from_every_analyzer(db, monkeypatch, analysis):
     assert all(finding.introduced for finding in findings)
 
 
-def test_uses_semgrep_and_lizard():
-    assert worker.ANALYZERS == {"Semgrep": run_semgrep, "Lizard": run_lizard}
+def test_uses_every_analyzer():
+    assert worker.ANALYZERS == {
+        "Semgrep": run_semgrep,
+        "Lizard": run_lizard,
+        "OSV-Scanner": run_osv_scanner,
+    }
 
 
 def test_skips_a_version_without_files(db, monkeypatch, analysis):
