@@ -3,7 +3,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 import worker
+from lizard_analyzer import run_lizard
 from models import Analysis, Finding
+from semgrep_analyzer import run_semgrep
 
 
 def make_finding(file="main.py"):
@@ -31,12 +33,12 @@ def test_analysis_completes(db, monkeypatch, analysis):
         downloads.append((access_token, repo, commit, files, folder))
         return folder
 
-    def run_semgrep(code):
+    def run_analyzer(code):
         analyzed.append(code.name)
         return [make_finding(f"{code.name}.py")]
 
     monkeypatch.setattr("worker.download_code", download_code)
-    monkeypatch.setattr("worker.run_semgrep", run_semgrep)
+    monkeypatch.setattr("worker.ANALYZERS", [run_analyzer])
 
     worker.run_analysis(analysis_id)
 
@@ -56,6 +58,31 @@ def test_analysis_completes(db, monkeypatch, analysis):
     assert not downloads[0][4].parent.exists()
 
 
+def test_saves_findings_from_every_analyzer(db, monkeypatch, analysis):
+    def download_code(access_token, repo, commit, files, folder):
+        folder.mkdir()
+        (folder / "main.py").write_text("")
+        return folder
+
+    second = make_finding()
+    second.category = "Complexity"
+    monkeypatch.setattr("worker.get_changed_files", lambda *args: [(None, "main.py")])
+    monkeypatch.setattr("worker.download_code", download_code)
+    monkeypatch.setattr(
+        "worker.ANALYZERS", [lambda code: [make_finding()], lambda code: [second]]
+    )
+
+    worker.run_analysis(analysis.id)
+
+    findings = db.scalars(select(Finding)).all()
+    assert {finding.category for finding in findings} == {"Security", "Complexity"}
+    assert all(finding.introduced for finding in findings)
+
+
+def test_uses_semgrep_and_lizard():
+    assert worker.ANALYZERS == [run_semgrep, run_lizard]
+
+
 def test_skips_a_version_without_files(db, monkeypatch, analysis):
     commits = []
 
@@ -65,7 +92,7 @@ def test_skips_a_version_without_files(db, monkeypatch, analysis):
 
     monkeypatch.setattr("worker.get_changed_files", lambda *args: [(None, "added.py")])
     monkeypatch.setattr("worker.download_code", download_code)
-    monkeypatch.setattr("worker.run_semgrep", lambda code: [])
+    monkeypatch.setattr("worker.ANALYZERS", [lambda code: []])
 
     worker.run_analysis(analysis.id)
 
@@ -105,7 +132,9 @@ def test_analysis_fails_when_findings_cannot_be_saved(db, monkeypatch, analysis)
         return folder
 
     monkeypatch.setattr("worker.download_code", download_code)
-    monkeypatch.setattr("worker.run_semgrep", lambda code: [make_finding(), bad_finding])
+    monkeypatch.setattr(
+        "worker.ANALYZERS", [lambda code: [make_finding(), bad_finding]]
+    )
 
     with pytest.raises(IntegrityError):
         worker.run_analysis(analysis_id)

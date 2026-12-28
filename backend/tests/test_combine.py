@@ -20,7 +20,7 @@ def found(rule, start, end, severity="Medium", category="Security", file="main.p
 
 @pytest.fixture
 def analyze(db, monkeypatch, analysis):
-    """Save an analysis where Semgrep finds the given problems before and after."""
+    """Save an analysis where the analyzers find the given problems before and after."""
 
     def analyze(before, after):
         def download_code(access_token, repo, commit, files, folder):
@@ -34,8 +34,8 @@ def analyze(db, monkeypatch, analysis):
         monkeypatch.setattr("worker.get_changed_files", lambda *args: files)
         monkeypatch.setattr("worker.download_code", download_code)
         monkeypatch.setattr(
-            "worker.run_semgrep",
-            lambda code: before if code.name == "before" else after,
+            "worker.ANALYZERS",
+            [lambda code: before if code.name == "before" else after],
         )
         worker.run_analysis(analysis.id)
         return db.scalars(
@@ -99,6 +99,20 @@ def test_other_categories_stay_separate(analyze):
     findings = [found("a", 5, 5), found("b", 5, 5, category="Bug")]
 
     assert len(analyze([], findings)) == 2
+
+
+def test_nested_functions_stay_separate(analyze):
+    outer = found("complexity", 1, 40, category="Complexity")
+    inner = found("complexity", 5, 30, category="Complexity")
+    inner.message = "Message of inner"
+
+    findings = analyze([], [outer, inner])
+
+    assert [(finding.start_line, finding.end_line) for finding in findings] == [
+        (1, 40),
+        (5, 30),
+    ]
+    assert [finding.other_messages for finding in findings] == [[], []]
 
 
 def test_other_files_stay_separate(analyze):

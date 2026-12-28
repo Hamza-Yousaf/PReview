@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 from models import Finding
+from snippets import get_snippet
 
 RULES = [
     # Published rules, downloaded and combined in the Dockerfile
@@ -56,11 +57,3 @@ def to_finding(match: dict, code: Path) -> Finding:
         end_line=end,
         snippet=get_snippet(code / match["path"], start, end),
     )
-
-
-def get_snippet(file: Path, start: int, end: int) -> str:
-    """Return the lines from start to end, cut short if there are many."""
-    lines = file.read_text(encoding="utf-8", errors="replace").split("\n")
-    snippet = "\n".join(lines[start - 1 : end][:10])
-    # PostgreSQL can't store the null character
-    return snippet[:1000].replace("\0", "")

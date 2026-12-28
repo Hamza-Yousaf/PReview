@@ -50,7 +50,7 @@ def analyze(db, monkeypatch, analysis):
 
         monkeypatch.setattr("worker.get_changed_files", lambda *args: changed_files)
         monkeypatch.setattr("worker.download_code", download_code)
-        monkeypatch.setattr("worker.run_semgrep", fake_semgrep)
+        monkeypatch.setattr("worker.ANALYZERS", [fake_semgrep])
         worker.run_analysis(analysis.id)
 
         findings = db.scalars(
