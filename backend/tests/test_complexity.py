@@ -40,7 +40,7 @@ def analyze(db, monkeypatch, analysis):
 
         monkeypatch.setattr("worker.get_changed_files", lambda *args: changed_files)
         monkeypatch.setattr("worker.download_code", download_code)
-        monkeypatch.setattr("worker.ANALYZERS", [run_lizard])
+        monkeypatch.setattr("worker.ANALYZERS", {"Lizard": run_lizard})
         worker.run_analysis(analysis.id)
         return db.scalars(
             select(Finding).order_by(Finding.file, Finding.start_line)

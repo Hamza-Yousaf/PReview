@@ -21,7 +21,8 @@ const colors = {
   Low: 'text-gray-600 dark:text-gray-400',
 }
 
-function Findings({ analysisId }: { analysisId: number }) {
+// Partial means some analyzers failed, so an empty list doesn't mean the code is clean
+function Findings({ analysisId, partial }: { analysisId: number; partial: boolean }) {
   const [findings, setFindings] = useState<Finding[] | null>(null)
   const [error, setError] = useState('')
 
@@ -47,7 +48,15 @@ function Findings({ analysisId }: { analysisId: number }) {
 
   if (error) return <p role="alert">{error}</p>
   if (!findings) return <p>Loading findings...</p>
-  if (findings.length === 0) return <p>The analysis found no problems.</p>
+  if (findings.length === 0) {
+    return (
+      <p>
+        {partial
+          ? 'The other analyzers found no problems.'
+          : 'The analysis found no problems.'}
+      </p>
+    )
+  }
 
   if (findings.some((finding) => finding.introduced === null)) {
     return (
@@ -69,7 +78,11 @@ function Findings({ analysisId }: { analysisId: number }) {
       {introduced.length > 0 ? (
         <FindingList findings={introduced} />
       ) : (
-        <p>This pull request introduced no problems.</p>
+        <p>
+          {partial
+            ? 'The other analyzers found no introduced problems.'
+            : 'This pull request introduced no problems.'}
+        </p>
       )}
       {/* Closed until the user clicks the summary */}
       <details className="mt-4">
@@ -79,7 +92,11 @@ function Findings({ analysisId }: { analysisId: number }) {
         {existing.length > 0 ? (
           <FindingList findings={existing} />
         ) : (
-          <p>No existing problems remain in the changed files.</p>
+          <p>
+            {partial
+              ? 'The other analyzers found no existing problems.'
+              : 'No existing problems remain in the changed files.'}
+          </p>
         )}
       </details>
     </>

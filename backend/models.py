@@ -40,7 +40,9 @@ class Analysis(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # queued, running, completed or failed
+    # queued, running, completed, partial or failed.
+    # Partial means some of the analyzers failed, and failed means all of them did
+    # or the analysis could not run
     status: Mapped[str] = mapped_column(default="queued")
     # The worker uses this user's GitHub access
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -50,6 +52,10 @@ class Analysis(Base):
     head_commit: Mapped[str]
     # Where the pull request's branch split from the target branch
     merge_base: Mapped[str]
+    # The default fills in analyses saved before this was added
+    failed_analyzers: Mapped[list[str]] = mapped_column(
+        ARRAY(String), server_default="{}"
+    )
     findings: Mapped[list["Finding"]] = relationship()
 
 

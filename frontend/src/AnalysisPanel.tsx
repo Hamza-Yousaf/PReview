@@ -4,8 +4,9 @@ import Findings from './Findings'
 
 type Analysis = {
   id: number
-  status: 'queued' | 'running' | 'completed' | 'failed'
+  status: 'queued' | 'running' | 'completed' | 'partial' | 'failed'
   head_commit: string
+  failed_analyzers: string[]
 }
 
 function AnalysisPanel() {
@@ -76,9 +77,19 @@ function AnalysisPanel() {
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      {analysis?.status === 'completed' && (
+      {analysis && analysis.failed_analyzers.length > 0 && (
+        <p role="alert" className="mt-2 text-sm">
+          These analyzers failed, so their findings are missing:{' '}
+          {analysis.failed_analyzers.join(', ')}
+        </p>
+      )}
+      {(analysis?.status === 'completed' || analysis?.status === 'partial') && (
         // The key gives each analysis its own list instead of reusing the old one
-        <Findings key={analysis.id} analysisId={analysis.id} />
+        <Findings
+          key={analysis.id}
+          analysisId={analysis.id}
+          partial={analysis.status === 'partial'}
+        />
       )}
     </>
   )

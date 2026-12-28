@@ -38,6 +38,7 @@ def to_dict(analysis: Analysis) -> dict:
         "id": analysis.id,
         "status": analysis.status,
         "head_commit": analysis.head_commit,
+        "failed_analyzers": analysis.failed_analyzers,
     }
 
 

@@ -1,4 +1,6 @@
+import logging
 import os
+from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -7,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from auth import get_access_token
 from combine import combine_findings
-from complexity import Scores, compare_complexity, get_scores
+from complexity import compare_complexity, get_scores
 from database import SessionLocal
 from fetch import download_code, get_changed_files
 from lizard_analyzer import run_lizard
@@ -19,37 +21,33 @@ REDIS_URL = os.environ["REDIS_URL"]
 
 celery_app = Celery("worker", broker=REDIS_URL)
 
+logger = logging.getLogger(__name__)
+
 # Each one takes the folder with the code and returns a list of findings
-ANALYZERS = [run_semgrep, run_lizard]
+ANALYZERS = {"Semgrep": run_semgrep, "Lizard": run_lizard}
 
 
-def analyze_version(
-    access_token: str,
-    repo: str,
-    commit: str,
-    files: list[str],
+def run_analyzer(
+    analyzer: Callable[[Path], list[Finding]],
+    code: Path | None,
     renames: dict[str, str],
-    folder: Path,
-) -> tuple[list[Finding], Scores]:
-    """Analyze the given files as they were at a commit.
-
-    Returns the findings and the complexity of every function.
+) -> list[Finding]:
+    """Run an analyzer on one version of the code and add fingerprints.
 
     The renames give the new name of each file that is renamed later.
     """
-    # For example, a pull request that only adds files has none before it
-    if not files:
-        return [], {}
-    code = download_code(access_token, repo, commit, files, folder)
-    findings = [finding for analyzer in ANALYZERS for finding in analyzer(code)]
+    if not code:
+        return []
+    findings = analyzer(code)
     for finding in findings:
         # Using the new name in both versions lets renamed files match
         file = renames.get(finding.file, finding.file)
         finding.fingerprint = get_fingerprint(finding, code, file)
-    return findings, get_scores(code, renames)
+    return findings
 
 
 def analyze(db: Session, analysis: Analysis):
+    """Add the findings to an analysis, along with the analyzers that failed."""
     user = db.get_one(User, analysis.user_id)
     access_token = get_access_token(user, db)
     repo = analysis.repo
@@ -57,34 +55,58 @@ def analyze(db: Session, analysis: Analysis):
     old_files = [old for old, new in changed_files if old]
     new_files = [new for old, new in changed_files if new]
     renames = {old: new for old, new in changed_files if old and new}
+    findings: list[Finding] = []
+    failed: list[str] = []
 
     # The folder is deleted at the end, even after an error.
     # The code in it is untrusted, so it must only be read and never run.
     with TemporaryDirectory() as folder:
-        before, old_scores = analyze_version(
-            access_token,
-            repo,
-            analysis.merge_base,
-            old_files,
-            renames,
-            Path(folder, "before"),
-        )
-        after, new_scores = analyze_version(
-            access_token,
-            repo,
-            analysis.head_commit,
-            new_files,
-            {},
-            Path(folder, "after"),
-        )
+        # A version is None without files, such as before a PR that only adds some
+        old_code = new_code = None
+        if old_files:
+            old_code = download_code(
+                access_token,
+                repo,
+                analysis.merge_base,
+                old_files,
+                Path(folder, "before"),
+            )
+        if new_files:
+            new_code = download_code(
+                access_token,
+                repo,
+                analysis.head_commit,
+                new_files,
+                Path(folder, "after"),
+            )
 
-    mark_introduced(before, after)
-    # Decides again for complex functions, by score instead of by code
-    compare_complexity(old_scores, new_scores, after)
+        for name, analyzer in ANALYZERS.items():
+            # A failure in either version drops both, because they can't be compared
+            try:
+                before = run_analyzer(analyzer, old_code, renames)
+                after = run_analyzer(analyzer, new_code, {})
+                mark_introduced(before, after)
+                if name == "Lizard":
+                    # Decides again, by score instead of by code
+                    old_scores = get_scores(old_code, renames)
+                    compare_complexity(old_scores, get_scores(new_code, {}), after)
+            except Exception:
+                logger.exception("%s failed in analysis %s", name, analysis.id)
+                failed.append(name)
+            else:
+                findings += after
+
     # Combined only now, because matching compares each rule separately
-    for finding in combine_findings(after):
+    for finding in combine_findings(findings):
         finding.analysis_id = analysis.id
         db.add(finding)
+    analysis.failed_analyzers = failed
+
+
+def get_final_status(failed: list[str]) -> str:
+    if not failed:
+        return "completed"
+    return "failed" if len(failed) == len(ANALYZERS) else "partial"
 
 
 @celery_app.task
@@ -97,7 +119,7 @@ def run_analysis(analysis_id: int):
         try:
             analyze(db, analysis)
             # Saves the findings and the status together
-            analysis.status = "completed"
+            analysis.status = get_final_status(analysis.failed_analyzers)
             db.commit()
         except Exception:
             # Drops any findings that were not saved yet

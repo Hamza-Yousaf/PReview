@@ -10,12 +10,14 @@ from models import Finding
 Scores = dict[tuple[str, str], list[int]]
 
 
-def get_scores(code: Path, renames: dict[str, str]) -> Scores:
+def get_scores(code: Path | None, renames: dict[str, str]) -> Scores:
     """Measure every function in a folder, including the simple ones.
 
     The renames give the new name of each file that is renamed later.
     """
     scores: Scores = defaultdict(list)
+    if not code:
+        return scores
     for path, function in measure_functions(code):
         file = path.relative_to(code).as_posix()
         key = (renames.get(file, file), function.name)
