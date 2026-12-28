@@ -2,13 +2,25 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
+from fastapi import HTTPException
+
 import github
+from settings import MAX_CHANGED_FILES
 
 
 def get_commits(access_token: str, repo: str, pull_number: int) -> tuple[str, str]:
-    """Return the pull request's head commit and merge base."""
+    """Return the pull request's head commit and merge base.
+
+    Pull requests that change too many files are refused.
+    """
     url = f"https://api.github.com/repos/{repo}"
     pull = github.get(access_token, f"{url}/pulls/{pull_number}").json()
+    if pull["changed_files"] > MAX_CHANGED_FILES:
+        raise HTTPException(
+            422,
+            f"This pull request changes {pull['changed_files']} files. "
+            f"PReview can analyze at most {MAX_CHANGED_FILES}.",
+        )
     base = pull["base"]["sha"]
     head = pull["head"]["sha"]
     comparison = github.get(access_token, f"{url}/compare/{base}...{head}").json()

@@ -14,6 +14,9 @@ services:
 
   redis:
     image: redis:8
+    volumes:
+      # Keeps queued jobs when the containers are removed
+      - redis_data:/data
 
   backend:
     build: ./backend
@@ -68,3 +71,4 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:

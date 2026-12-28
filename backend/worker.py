@@ -5,18 +5,22 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from celery import Celery
+from celery.signals import worker_init
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from auth import get_access_token
 from combine import combine_findings
 from complexity import compare_complexity, get_scores
-from database import SessionLocal
+from database import SessionLocal, engine
 from fetch import download_code, get_changed_files
+from limits import time_limit
 from lizard_analyzer import run_lizard
 from matching import get_fingerprint, mark_introduced
 from models import Analysis, Finding, User
 from osv_analyzer import run_osv_scanner
 from semgrep_analyzer import run_semgrep
+from settings import ANALYZER_TIMEOUT
 
 REDIS_URL = os.environ["REDIS_URL"]
 
@@ -88,13 +92,14 @@ def analyze(db: Session, analysis: Analysis):
         for name, analyzer in ANALYZERS.items():
             # A failure in either version drops both, because they can't be compared
             try:
-                before = run_analyzer(analyzer, old_code, renames)
-                after = run_analyzer(analyzer, new_code, {})
-                mark_introduced(before, after)
-                if name == "Lizard":
-                    # Decides again, by score instead of by code
-                    old_scores = get_scores(old_code, renames)
-                    compare_complexity(old_scores, get_scores(new_code, {}), after)
+                with time_limit(ANALYZER_TIMEOUT):
+                    before = run_analyzer(analyzer, old_code, renames)
+                    after = run_analyzer(analyzer, new_code, {})
+                    mark_introduced(before, after)
+                    if name == "Lizard":
+                        # Decides again, by score instead of by code
+                        old_scores = get_scores(old_code, renames)
+                        compare_complexity(old_scores, get_scores(new_code, {}), after)
             except Exception:
                 logger.exception("%s failed in analysis %s", name, analysis.id)
                 failed.append(name)
@@ -112,6 +117,23 @@ def get_final_status(failed: list[str]) -> str:
     if not failed:
         return "completed"
     return "failed" if len(failed) == len(ANALYZERS) else "partial"
+
+
+# Celery calls this when the worker starts, before it takes any jobs
+@worker_init.connect
+def fail_interrupted_analyses(**kwargs):
+    """Mark analyses that were running when the worker stopped as failed.
+
+    They would stay on running and block new analyses of the pull request.
+    """
+    with SessionLocal() as db:
+        db.execute(
+            update(Analysis).where(Analysis.status == "running").values(status="failed")
+        )
+        db.commit()
+    # The processes that run the jobs are copies of this one,
+    # and they can't share its database connection
+    engine.dispose()
 
 
 @celery_app.task

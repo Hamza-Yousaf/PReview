@@ -18,3 +18,8 @@ SESSION_SECRET = get_setting("SESSION_SECRET")
 
 # A function gets the first severity whose limit its complexity is above
 COMPLEXITY_LIMITS = {"High": 25, "Medium": 15, "Low": 10}
+
+# Larger pull requests are not analyzed
+MAX_CHANGED_FILES = 300
+# In seconds, for both versions of the code together
+ANALYZER_TIMEOUT = 300
