@@ -14,8 +14,20 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function analysis(status: string) {
-  return { id: 1, status, head_commit: 'abcdef1234567890' }
+function analysis(status: string, failed_analyzers: string[] = []) {
+  return { id: 1, status, head_commit: 'abcdef1234567890', failed_analyzers }
+}
+
+const finding = {
+  id: 1,
+  severity: 'High',
+  category: 'Security',
+  message: 'User input in a query',
+  file: 'main.py',
+  start_line: 3,
+  end_line: 3,
+  introduced: true,
+  other_messages: [],
 }
 
 // The latest analysis can be changed during a test
@@ -113,19 +125,7 @@ test('shows why an analysis could not start', async () => {
 test('shows findings only once the analysis is completed', async () => {
   const api = {
     latest: analysis('running'),
-    findings: [
-      {
-        id: 1,
-        severity: 'High',
-        category: 'Security',
-        message: 'User input in a query',
-        file: 'main.py',
-        start_line: 3,
-        end_line: 3,
-        introduced: true,
-        other_messages: [],
-      },
-    ],
+    findings: [finding],
   }
   await openPanel(api)
   expect(screen.queryByText('User input in a query')).toBeNull()
@@ -145,3 +145,50 @@ test.each([null, analysis('queued'), analysis('running'), analysis('failed')])(
     expect(screen.queryByText(/no problems/i)).toBeNull()
   },
 )
+
+test('shows the findings of a partial analysis and names what failed', async () => {
+  await openPanel({ latest: analysis('partial', ['Semgrep']), findings: [finding] })
+  await wait(0)
+
+  expect(screen.getByRole('status').textContent).toContain('partial')
+  expect(screen.getByRole('alert').textContent).toContain('Semgrep')
+  expect(screen.getByText('User input in a query')).toBeTruthy()
+  expect(button().disabled).toBe(false)
+})
+
+test('stops asking after a partial analysis', async () => {
+  const api = { latest: analysis('running') }
+  const fetch = await openPanel(api)
+  api.latest = analysis('partial', ['Semgrep'])
+  await wait(2000)
+  await wait(0)
+
+  const calls = fetch.mock.calls.length
+  await wait(10000)
+
+  expect(fetch.mock.calls.length).toBe(calls)
+})
+
+test('does not say the code is clean after a partial analysis', async () => {
+  await openPanel({ latest: analysis('partial', ['Semgrep']), findings: [] })
+  await wait(0)
+
+  expect(screen.queryByText('The analysis found no problems.')).toBeNull()
+  // It is clear that this is only about the ones that worked
+  expect(screen.getByText(/other analyzers found no problems/i)).toBeTruthy()
+})
+
+test('names every analyzer when they all failed', async () => {
+  await openPanel({ latest: analysis('failed', ['Semgrep', 'Lizard']) })
+
+  expect(screen.getByRole('alert').textContent).toContain('Semgrep')
+  expect(screen.getByRole('alert').textContent).toContain('Lizard')
+  expect(screen.queryByText(/no problems/i)).toBeNull()
+})
+
+test('names nothing when every analyzer worked', async () => {
+  await openPanel({ latest: analysis('completed'), findings: [finding] })
+  await wait(0)
+
+  expect(screen.queryByRole('alert')).toBeNull()
+})

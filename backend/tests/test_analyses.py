@@ -48,6 +48,7 @@ def test_start_analysis(client, db, queued):
         "id": analysis.id,
         "status": "queued",
         "head_commit": "head-sha",
+        "failed_analyzers": [],
     }
     assert analysis.merge_base == "base-sha"
     assert queued == [analysis.id]
@@ -71,7 +72,7 @@ def test_other_pull_requests_are_not_blocked(client, queued):
     assert client.post("/repos/octocat/other/pulls/1/analyses").status_code == 202
 
 
-@pytest.mark.parametrize("status", ["completed", "failed"])
+@pytest.mark.parametrize("status", ["completed", "partial", "failed"])
 def test_same_commit_can_be_analyzed_again(client, db, queued, status):
     first = client.post(URL).json()
     finish(db, status)
@@ -102,6 +103,17 @@ def test_latest_analysis(client, db, queued):
     second = client.post(URL).json()
 
     assert client.get(f"{URL}/latest").json() == second
+
+
+def test_latest_analysis_names_failed_analyzers(client, db, queued):
+    client.post(URL)
+    db.scalar(select(Analysis)).failed_analyzers = ["Semgrep"]
+    finish(db, "partial")
+
+    latest = client.get(f"{URL}/latest").json()
+
+    assert latest["status"] == "partial"
+    assert latest["failed_analyzers"] == ["Semgrep"]
 
 
 def test_latest_analysis_hides_other_users(client, db, queued):

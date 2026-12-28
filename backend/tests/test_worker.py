@@ -38,7 +38,7 @@ def test_analysis_completes(db, monkeypatch, analysis):
         return [make_finding(f"{code.name}.py")]
 
     monkeypatch.setattr("worker.download_code", download_code)
-    monkeypatch.setattr("worker.ANALYZERS", [run_analyzer])
+    monkeypatch.setattr("worker.ANALYZERS", {"Semgrep": run_analyzer})
 
     worker.run_analysis(analysis_id)
 
@@ -69,7 +69,8 @@ def test_saves_findings_from_every_analyzer(db, monkeypatch, analysis):
     monkeypatch.setattr("worker.get_changed_files", lambda *args: [(None, "main.py")])
     monkeypatch.setattr("worker.download_code", download_code)
     monkeypatch.setattr(
-        "worker.ANALYZERS", [lambda code: [make_finding()], lambda code: [second]]
+        "worker.ANALYZERS",
+        {"Semgrep": lambda code: [make_finding()], "Lizard": lambda code: [second]},
     )
 
     worker.run_analysis(analysis.id)
@@ -80,7 +81,7 @@ def test_saves_findings_from_every_analyzer(db, monkeypatch, analysis):
 
 
 def test_uses_semgrep_and_lizard():
-    assert worker.ANALYZERS == [run_semgrep, run_lizard]
+    assert worker.ANALYZERS == {"Semgrep": run_semgrep, "Lizard": run_lizard}
 
 
 def test_skips_a_version_without_files(db, monkeypatch, analysis):
@@ -92,7 +93,7 @@ def test_skips_a_version_without_files(db, monkeypatch, analysis):
 
     monkeypatch.setattr("worker.get_changed_files", lambda *args: [(None, "added.py")])
     monkeypatch.setattr("worker.download_code", download_code)
-    monkeypatch.setattr("worker.ANALYZERS", [lambda code: []])
+    monkeypatch.setattr("worker.ANALYZERS", {"Semgrep": lambda code: []})
 
     worker.run_analysis(analysis.id)
 
@@ -133,7 +134,7 @@ def test_analysis_fails_when_findings_cannot_be_saved(db, monkeypatch, analysis)
 
     monkeypatch.setattr("worker.download_code", download_code)
     monkeypatch.setattr(
-        "worker.ANALYZERS", [lambda code: [make_finding(), bad_finding]]
+        "worker.ANALYZERS", {"Semgrep": lambda code: [make_finding(), bad_finding]}
     )
 
     with pytest.raises(IntegrityError):

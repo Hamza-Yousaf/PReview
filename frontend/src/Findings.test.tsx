@@ -24,10 +24,10 @@ function finding(
   }
 }
 
-function openFindings(response: () => Promise<Response>) {
+function openFindings(response: () => Promise<Response>, partial = false) {
   const fetch = vi.fn(response)
   vi.stubGlobal('fetch', fetch)
-  render(<Findings analysisId={12} />)
+  render(<Findings analysisId={12} partial={partial} />)
   return fetch
 }
 
@@ -160,6 +160,24 @@ test('counts zero existing findings', async () => {
   expect(await screen.findByText('Introduced (1)')).toBeTruthy()
   expect(screen.getByText('Existing (0)')).toBeTruthy()
 })
+
+test.each([true, false])(
+  'does not call an empty group clean when partial',
+  async (introduced) => {
+    openFindings(
+      async () =>
+        Response.json({
+          findings: [finding(1, 'High', 'Security', 'a.py', introduced)],
+        }),
+      true,
+    )
+
+    expect(await screen.findByText('Problem 1')).toBeTruthy()
+    expect(screen.queryByText(/pull request introduced no problems/i)).toBeNull()
+    expect(screen.queryByText(/no existing problems remain/i)).toBeNull()
+    expect(screen.getByText(/other analyzers found no/i)).toBeTruthy()
+  },
+)
 
 test('does not group findings from before matching was added', async () => {
   openFindings(async () =>

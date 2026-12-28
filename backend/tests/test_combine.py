@@ -35,7 +35,7 @@ def analyze(db, monkeypatch, analysis):
         monkeypatch.setattr("worker.download_code", download_code)
         monkeypatch.setattr(
             "worker.ANALYZERS",
-            [lambda code: before if code.name == "before" else after],
+            {"Semgrep": lambda code: before if code.name == "before" else after},
         )
         worker.run_analysis(analysis.id)
         return db.scalars(
