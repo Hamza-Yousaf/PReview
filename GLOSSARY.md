@@ -27,7 +27,7 @@ A single problem reported by an Analysis.
 _Avoid_: Issue (means a GitHub issue), alert, warning, violation
 
 **Introduced Finding**:
-A Finding that is present after the pull request's changes but not before them, whether or not it is on a changed line.
+A Finding that is present after the pull request's changes but not before them, whether or not it is on a changed line. A Complexity Finding is also Introduced when the function was already over the limit and the pull request made it worse.
 _Avoid_: New finding
 
 **Existing Finding**:
