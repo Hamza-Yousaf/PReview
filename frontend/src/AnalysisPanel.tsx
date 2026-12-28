@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import AnalysisHistory, { Outdated } from './AnalysisHistory'
+import Comparison from './Comparison'
 import Findings from './Findings'
 import Summary from './Summary'
 
@@ -36,6 +37,8 @@ function AnalysisPanel({ headCommit }: { headCommit: string }) {
     : latest
   // Only the latest one can still be running
   const active = latest?.status === 'queued' || latest?.status === 'running'
+  // It joins the past analyses once it is done
+  const past = active ? analyses.slice(1) : analyses
 
   useEffect(() => {
     async function loadAnalyses() {
@@ -108,9 +111,9 @@ function AnalysisPanel({ headCommit }: { headCommit: string }) {
         </Link>
       )}
       {error && <p role="alert">{error}</p>}
-      {latest && (
+      {past.length > 0 && (
         <AnalysisHistory
-          analyses={analyses}
+          analyses={past}
           currentCommit={currentCommit}
           openedId={analysis?.id}
         />
@@ -125,6 +128,7 @@ function AnalysisPanel({ headCommit }: { headCommit: string }) {
         // The key gives each analysis its own results instead of reusing the old ones
         <Fragment key={analysis.id}>
           <Summary analysisId={analysis.id} partial={analysis.status === 'partial'} />
+          <Comparison analysisId={analysis.id} headCommit={analysis.head_commit} />
           <Findings
             analysisId={analysis.id}
             headCommit={analysis.head_commit}

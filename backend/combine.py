@@ -42,6 +42,12 @@ def combine(problem: list[Finding]) -> Finding:
     # A dictionary drops repeated messages and keeps the order
     messages = dict.fromkeys(finding.message for finding in problem)
     main.other_messages = [message for message in messages if message != main.message]
+    # Lets it match a later analysis where only some of the rules still report it
+    main.other_fingerprints = [
+        finding.fingerprint
+        for finding in problem
+        if finding.fingerprint and finding.fingerprint != main.fingerprint
+    ]
     # The first finding's snippet includes the first line
     main.snippet = problem[0].snippet
     main.snippet_start = problem[0].snippet_start

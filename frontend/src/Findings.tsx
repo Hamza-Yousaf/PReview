@@ -190,7 +190,8 @@ function FindingGroups(props: {
   )
 }
 
-function FindingList(props: { findings: Finding[]; headCommit: string }) {
+// The head commit is the one the findings were found in
+export function FindingList(props: { findings: Finding[]; headCommit: string }) {
   return (
     <ul className="mt-2 divide-y divide-gray-200 rounded border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
       {props.findings.map((finding) => (

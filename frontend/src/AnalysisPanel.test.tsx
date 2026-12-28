@@ -48,6 +48,7 @@ async function openPanel(api: {
   start?: () => Response
   findings?: object[]
   summary?: object
+  comparison?: object
 }) {
   const fetch = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(
     (url, options) => {
@@ -60,6 +61,9 @@ async function openPanel(api: {
       if (url.endsWith('/summary')) {
         const empty = { severities: {}, categories: {} }
         return Promise.resolve(Response.json(api.summary ?? empty))
+      }
+      if (url.endsWith('/comparison')) {
+        return Promise.resolve(Response.json(api.comparison ?? null))
       }
       const analyses = api.latest ? [api.latest, ...(api.past ?? [])] : []
       return Promise.resolve(Response.json(analyses))
@@ -245,6 +249,32 @@ test.each(['queued', 'running', 'failed'])('has no summary while %s', async (sta
   expect(screen.queryByText(/introduced/)).toBeNull()
 })
 
+const comparison = {
+  previous_id: 7,
+  previous_commit: '1234567890abcdef',
+  partial: false,
+  resolved: [],
+  remaining: [],
+  added: [],
+}
+
+test.each(['completed', 'partial'])('shows a comparison when %s', async (status) => {
+  await openPanel({ latest: analysis(status), comparison })
+  await wait(0)
+
+  expect(screen.getByText('Resolved (0)')).toBeTruthy()
+})
+
+test.each(['queued', 'running', 'failed'])(
+  'has no comparison while %s',
+  async (status) => {
+    await openPanel({ latest: analysis(status), comparison })
+    await wait(0)
+
+    expect(screen.queryByText('Resolved (0)')).toBeNull()
+  },
+)
+
 const latest = { ...analysis('completed'), id: 2, findings: 5, introduced: 3 }
 const old = {
   ...analysis('completed'),
@@ -283,11 +313,33 @@ test('has no list before the first analysis', async () => {
   expect(screen.queryByText(/^Past analyses/)).toBeNull()
 })
 
-test.each(['queued', 'running', 'failed'])('has no counts while %s', async (status) => {
-  await openPanel({ latest: analysis(status) })
+test('has no counts for a failed analysis', async () => {
+  await openPanel({ latest: analysis('failed') })
   openHistory()
 
   expect(rows()[0].textContent).not.toContain('finding')
+})
+
+test.each(['queued', 'running'])('lists an analysis only after %s', async (status) => {
+  const api = { latest: { ...latest, status }, past: [old] }
+  await openPanel(api)
+  openHistory()
+
+  expect(screen.getByText('Past analyses (1)')).toBeTruthy()
+  expect(rows()).toHaveLength(1)
+  expect(rows()[0].textContent).toContain('commit 1234567')
+
+  api.latest = latest
+  await wait(2000)
+
+  expect(screen.getByText('Past analyses (2)')).toBeTruthy()
+  expect(rows()[0].textContent).toContain('completed for commit abcdef1')
+})
+
+test('has no list during the first analysis', async () => {
+  await openPanel({ latest: analysis('running') })
+
+  expect(screen.queryByText(/^Past analyses/)).toBeNull()
 })
 
 test('lists analyses from before dates and matching were saved', async () => {
@@ -380,6 +432,7 @@ test('uses the commit of a new analysis as the current one', async () => {
   await wait(0)
   openHistory()
 
-  expect(rows()[0].textContent).not.toContain('Outdated')
-  expect(rows()[1].textContent).toContain('Outdated')
+  expect(screen.getByRole('status').textContent).not.toContain('Outdated')
+  expect(rows()).toHaveLength(1)
+  expect(rows()[0].textContent).toContain('Outdated')
 })

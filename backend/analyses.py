@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from auth import CurrentUser, get_access_token
 from database import get_db
 from fetch import get_commits
+from matching import compare_findings
 from models import CATEGORIES, SEVERITIES, Analysis, Finding, User
 from worker import run_analysis
 
@@ -44,11 +46,33 @@ class FindingsResponse(BaseModel):
     files: list[str]
 
 
+class ComparisonResponse(BaseModel):
+    previous_id: int
+    previous_commit: str
+    # Whether an analyzer failed in either analysis, so the groups may be wrong
+    partial: bool
+    resolved: list[FindingResponse]
+    remaining: list[FindingResponse]
+    added: list[FindingResponse]
+
+
 def get_analysis(db: Session, analysis_id: int, user: User) -> Analysis:
     analysis = db.get(Analysis, analysis_id)
     if not analysis or analysis.user_id != user.id:
         raise HTTPException(404, "Analysis not found.")
     return analysis
+
+
+def sort_findings(findings: Iterable[Finding]) -> list[Finding]:
+    """Sort findings by severity, most serious first, and then by place."""
+    return sorted(
+        findings,
+        key=lambda finding: (
+            SEVERITIES.index(finding.severity),
+            finding.file,
+            finding.start_line,
+        ),
+    )
 
 
 # The introduced count is None if the findings were never matched
@@ -157,14 +181,7 @@ def list_findings(
         query = query.where(Finding.file == file)
     if introduced is not None:
         query = query.where(Finding.introduced == introduced)
-    findings = sorted(
-        db.scalars(query),
-        key=lambda finding: (
-            SEVERITIES.index(finding.severity),
-            finding.file,
-            finding.start_line,
-        ),
-    )
+    findings = sort_findings(db.scalars(query))
     files = db.scalars(
         select(Finding.file)
         .where(Finding.analysis_id == analysis.id)
@@ -202,3 +219,56 @@ def get_summary(
         "severities": {name: count for name, count in severities.items() if count},
         "categories": {name: count for name, count in categories.items() if count},
     }
+
+
+@router.get(
+    "/analyses/{analysis_id}/comparison", response_model=ComparisonResponse | None
+)
+def get_comparison(
+    analysis_id: int,
+    user: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Compare an analysis with the previous one of the same pull request.
+
+    Returns null if there is no previous one, or if either was never matched.
+    """
+    analysis = get_analysis(db, analysis_id, user)
+    # The others have no findings to compare
+    finished = ["completed", "partial"]
+    if analysis.status not in finished:
+        return None
+    previous = db.scalar(
+        select(Analysis)
+        .where(
+            Analysis.user_id == user.id,
+            Analysis.repo == analysis.repo,
+            Analysis.pull_number == analysis.pull_number,
+            Analysis.id < analysis.id,
+            Analysis.status.in_(finished),
+        )
+        .order_by(Analysis.id.desc())
+        .limit(1)
+    )
+    if not previous:
+        return None
+
+    before = get_findings(db, previous)
+    after = get_findings(db, analysis)
+    if any(finding.fingerprint is None for finding in before + after):
+        return None
+    resolved, remaining, added = compare_findings(before, after)
+    return {
+        "previous_id": previous.id,
+        "previous_commit": previous.head_commit,
+        "partial": "partial" in [previous.status, analysis.status],
+        "resolved": sort_findings(resolved),
+        "remaining": sort_findings(remaining),
+        "added": sort_findings(added),
+    }
+
+
+def get_findings(db: Session, analysis: Analysis) -> list[Finding]:
+    # The order decides which copy of a repeated problem counts as added
+    query = select(Finding).where(Finding.analysis_id == analysis.id)
+    return list(db.scalars(query.order_by(Finding.id)))
