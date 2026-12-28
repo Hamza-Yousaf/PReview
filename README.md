@@ -29,8 +29,6 @@ PReview uses your own GitHub App to read your repositories.
    docker compose run --rm --no-deps --build backend uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
    ```
 
-Keep `.env` private. Git ignores it.
-
 ### Start the app
 
 ```sh
