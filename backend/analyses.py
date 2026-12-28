@@ -36,6 +36,8 @@ class FindingResponse(BaseModel):
 
 class FindingsResponse(BaseModel):
     findings: list[FindingResponse]
+    # Every file with findings, whatever the filters are
+    files: list[str]
 
 
 def get_analysis(db: Session, analysis_id: int, user: User) -> Analysis:
@@ -118,17 +120,37 @@ def list_findings(
     analysis_id: int,
     user: CurrentUser,
     db: Annotated[Session, Depends(get_db)],
+    # Optional query parameters, such as ?severity=High&introduced=true
+    severity: str | None = None,
+    category: str | None = None,
+    file: str | None = None,
+    introduced: bool | None = None,
 ):
     analysis = get_analysis(db, analysis_id, user)
+    query = select(Finding).where(Finding.analysis_id == analysis.id)
+    if severity is not None:
+        query = query.where(Finding.severity == severity)
+    if category is not None:
+        query = query.where(Finding.category == category)
+    if file is not None:
+        query = query.where(Finding.file == file)
+    if introduced is not None:
+        query = query.where(Finding.introduced == introduced)
     findings = sorted(
-        analysis.findings,
+        db.scalars(query),
         key=lambda finding: (
             SEVERITIES.index(finding.severity),
             finding.file,
             finding.start_line,
         ),
     )
-    return {"findings": findings}
+    files = db.scalars(
+        select(Finding.file)
+        .where(Finding.analysis_id == analysis.id)
+        .distinct()
+        .order_by(Finding.file)
+    ).all()
+    return {"findings": findings, "files": files}
 
 
 @router.get("/analyses/{analysis_id}/summary")
