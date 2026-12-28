@@ -1,5 +1,7 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment } from 'react'
 import { Link } from 'react-router'
+import { useApi } from './api'
+import ErrorMessage from './ErrorMessage'
 
 // Such as { High: 2, Medium: 1 }, without the zeros
 type Counts = Record<string, number>
@@ -24,30 +26,13 @@ function CountLinks({ counts, filter }: { counts: Counts; filter: string }) {
 // Counts the introduced findings. Partial means some analyzers failed
 function Summary({ analysisId, partial }: { analysisId: number; partial: boolean }) {
   // Null for analyses from before findings were matched
-  const [summary, setSummary] = useState<SummaryData | null>(null)
-  const [error, setError] = useState('')
+  const {
+    data: summary,
+    error,
+    retry,
+  } = useApi<SummaryData | null>(`/analyses/${analysisId}/summary`)
 
-  useEffect(() => {
-    async function loadSummary() {
-      try {
-        const response = await fetch(
-          `http://localhost:8000/analyses/${analysisId}/summary`,
-          { credentials: 'include' },
-        )
-        const data = await response.json()
-        if (response.ok) {
-          setSummary(data)
-        } else {
-          setError(data.detail)
-        }
-      } catch {
-        setError('Could not load the summary. Please try again.')
-      }
-    }
-    loadSummary()
-  }, [analysisId])
-
-  if (error) return <p role="alert">{error}</p>
+  if (error) return <ErrorMessage error={error} onRetry={retry} />
   if (!summary) return null
 
   return (

@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
   Bar,
@@ -10,6 +9,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { useApi } from './api'
+import ErrorMessage from './ErrorMessage'
 
 type PullCounts = {
   pull_number: number
@@ -32,31 +33,12 @@ const severities = [
 function TrendChart() {
   const { owner, name } = useParams()
   // Oldest first
-  const [pulls, setPulls] = useState<PullCounts[]>([])
-  const [error, setError] = useState('')
+  const { data: pulls, error, retry } = useApi<PullCounts[]>(
+    `/repos/${owner}/${name}/trend`,
+  )
 
-  useEffect(() => {
-    async function loadTrend() {
-      try {
-        const response = await fetch(
-          `http://localhost:8000/repos/${owner}/${name}/trend`,
-          { credentials: 'include' },
-        )
-        const data = await response.json()
-        if (response.ok) {
-          setPulls(data)
-        } else {
-          setError(data.detail)
-        }
-      } catch {
-        setError('Could not load the trend chart. Please try again.')
-      }
-    }
-    loadTrend()
-  }, [owner, name])
-
-  if (error) return <p role="alert">{error}</p>
-  if (!pulls.length) return null
+  if (error) return <ErrorMessage error={error} onRetry={retry} />
+  if (!pulls?.length) return null
 
   return (
     <section className="mb-6 rounded border border-gray-200 px-4 py-3 text-sm dark:border-gray-700">

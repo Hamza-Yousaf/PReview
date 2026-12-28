@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -16,6 +17,8 @@ from settings import FRONTEND_URL, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET
 
 CALLBACK_URL = "http://localhost:8000/auth/callback"
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/auth")
 
 
@@ -25,7 +28,7 @@ def get_current_user(
     user = db.get(User, request.session.get("user_id", 0))
     # Checking the token means an old cookie stops working after logout
     if user is None or user.encrypted_access_token is None:
-        raise HTTPException(401, "Not logged in")
+        raise HTTPException(401, "Please log in to continue.")
     return user
 
 
@@ -57,7 +60,7 @@ def callback(
     # A wrong state means the login didn't start in this browser
     saved_state = request.session.pop("state", None)
     if saved_state is None or state != saved_state:
-        raise HTTPException(400, "Login could not be verified. Please try again.")
+        return login_failed("expired")
 
     # GitHub sends no code if the user cancels
     if code is None:
@@ -66,14 +69,24 @@ def callback(
     try:
         tokens = request_tokens({"code": code, "redirect_uri": CALLBACK_URL})
         if "error" in tokens:
-            raise HTTPException(502, f"GitHub login failed: {tokens['error']}")
+            logger.error("GitHub refused the login: %s", tokens["error"])
+            return login_failed("github")
         profile = get_profile(tokens["access_token"])
     except httpx.HTTPError:
-        raise HTTPException(502, "Could not log in with GitHub. Please try again.")
+        logger.exception("Could not log in with GitHub")
+        return login_failed("github")
 
     user = save_user(db, profile, tokens)
     request.session["user_id"] = user.id
     return RedirectResponse(FRONTEND_URL)
+
+
+def login_failed(reason: str) -> RedirectResponse:
+    """Go back to the login page, which explains the reason.
+
+    The browser opened the callback itself, so it would show an error as plain JSON.
+    """
+    return RedirectResponse(f"{FRONTEND_URL}?login_error={reason}")
 
 
 @router.get("/me")
@@ -108,7 +121,7 @@ def get_access_token(
 
     # The user logged out, or GitHub refused to refresh
     if user.encrypted_access_token is None:
-        raise HTTPException(401, "Please log in again")
+        raise HTTPException(401, "Your login has ended. Please log in again.")
     return decrypt(user.encrypted_access_token)
 
 

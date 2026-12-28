@@ -72,6 +72,7 @@ def test_start_analysis(client, db, queued):
         "status": "queued",
         "head_commit": "head-sha",
         "failed_analyzers": [],
+        "error": None,
         "findings": 0,
         "introduced": 0,
     }

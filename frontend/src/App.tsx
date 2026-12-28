@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Route, Routes } from 'react-router'
+import { request, type ApiError } from './api'
+import ErrorMessage from './ErrorMessage'
 import LoginPage from './LoginPage'
 import PullPage from './PullPage'
 import PullsPage from './PullsPage'
@@ -10,7 +12,8 @@ function App() {
   const [dark, setDark] = useState(localStorage.getItem('theme') === 'dark')
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
-  const [apiDown, setApiDown] = useState(false)
+  const [error, setError] = useState<ApiError | null>(null)
+  const [logOutError, setLogOutError] = useState<ApiError | null>(null)
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -18,29 +21,35 @@ function App() {
   }, [dark])
 
   useEffect(() => {
-    // The session cookie is only sent to the API with this option
-    fetch('http://localhost:8000/auth/me', { credentials: 'include' })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => setUser(data))
-      .catch(() => setApiDown(true))
-      .finally(() => setLoading(false))
+    loadUser()
   }, [])
 
-  function logOut() {
-    fetch('http://localhost:8000/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-    })
-      .then((response) => {
-        // 401 means the session had already ended
-        if (response.ok || response.status === 401) setUser(null)
-      })
-      .catch(() => setApiDown(true))
+  async function loadUser() {
+    try {
+      setUser(await request<User>('/auth/me'))
+      setError(null)
+    } catch (error) {
+      // 401 only means the user is logged out
+      if ((error as ApiError).status !== 401) setError(error as ApiError)
+    }
+    setLoading(false)
+  }
+
+  async function logOut() {
+    setLogOutError(null)
+    try {
+      await request('/auth/logout', { method: 'POST' })
+      setUser(null)
+    } catch (error) {
+      // 401 means the session had already ended
+      if ((error as ApiError).status === 401) setUser(null)
+      else setLogOutError(error as ApiError)
+    }
   }
 
   function page() {
     if (loading) return <p>Loading...</p>
-    if (apiDown) return <p>Could not reach the API. Check that it is running.</p>
+    if (error) return <ErrorMessage error={error} onRetry={loadUser} />
     if (!user) return <LoginPage />
     return (
       <Routes>
@@ -74,6 +83,7 @@ function App() {
         </div>
       </header>
       <main className="mx-auto max-w-4xl p-6">
+        {logOutError && <ErrorMessage error={logOutError} onRetry={logOut} />}
         {page()}
       </main>
     </div>

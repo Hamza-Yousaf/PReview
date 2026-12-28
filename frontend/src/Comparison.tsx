@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { useApi } from './api'
+import ErrorMessage from './ErrorMessage'
 import { FindingList, type Finding } from './Findings'
 
 type ComparisonData = {
@@ -17,30 +18,13 @@ function Comparison(props: { analysisId: number; headCommit: string }) {
   const { analysisId, headCommit } = props
   const { owner, name, number } = useParams()
   // Null without a previous analysis, or if one is from before findings were matched
-  const [comparison, setComparison] = useState<ComparisonData | null>(null)
-  const [error, setError] = useState('')
+  const {
+    data: comparison,
+    error,
+    retry,
+  } = useApi<ComparisonData | null>(`/analyses/${analysisId}/comparison`)
 
-  useEffect(() => {
-    async function loadComparison() {
-      try {
-        const response = await fetch(
-          `http://localhost:8000/analyses/${analysisId}/comparison`,
-          { credentials: 'include' },
-        )
-        const data = await response.json()
-        if (response.ok) {
-          setComparison(data)
-        } else {
-          setError(data.detail)
-        }
-      } catch {
-        setError('Could not load the comparison. Please try again.')
-      }
-    }
-    loadComparison()
-  }, [analysisId])
-
-  if (error) return <p role="alert">{error}</p>
+  if (error) return <ErrorMessage error={error} onRetry={retry} />
   if (!comparison) return null
 
   const { previous_id, previous_commit, partial } = comparison

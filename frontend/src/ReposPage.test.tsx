@@ -73,5 +73,5 @@ test('shows an error when the API is down', async () => {
 
   render(<ReposPage />, { wrapper: MemoryRouter })
 
-  expect(await screen.findByText(/Could not load your repositories/)).toBeTruthy()
+  expect(await screen.findByText(/Could not reach the API/)).toBeTruthy()
 })

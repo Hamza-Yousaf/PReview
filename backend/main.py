@@ -14,12 +14,19 @@ import auth
 import pulls
 import repos
 from database import get_db
+from errors import add_error_handlers
+from logs import log_request, set_up_logging
 from settings import FRONTEND_URL, SESSION_SECRET
 from worker import REDIS_URL, celery_app
+
+set_up_logging()
 
 app = FastAPI()
 redis_client = Redis.from_url(REDIS_URL)
 
+# Each middleware wraps the ones added before it, so CORS also covers the errors
+add_error_handlers(app)
+app.middleware("http")(log_request)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_URL],

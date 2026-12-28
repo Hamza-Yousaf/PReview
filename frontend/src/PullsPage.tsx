@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { useApi } from './api'
+import ErrorMessage from './ErrorMessage'
 import PullStatus, { type Status } from './PullStatus'
 import TrendChart from './TrendChart'
 
@@ -55,32 +56,12 @@ function FilterLink(props: { to: string; label: string; selected: boolean }) {
 }
 
 function PullList({ path, state, page }: { path: string; state: string; page: number }) {
-  const [pulls, setPulls] = useState<Pull[] | null>(null)
-  const [hasNext, setHasNext] = useState(false)
-  const [error, setError] = useState('')
+  const { data, error, retry } = useApi<{ pulls: Pull[]; has_next: boolean }>(path)
 
-  useEffect(() => {
-    async function loadPulls() {
-      try {
-        const response = await fetch(`http://localhost:8000${path}`, {
-          credentials: 'include',
-        })
-        const data = await response.json()
-        if (response.ok) {
-          setPulls(data.pulls)
-          setHasNext(data.has_next)
-        } else {
-          setError(data.detail)
-        }
-      } catch {
-        setError('Could not load the pull requests. Please try again.')
-      }
-    }
-    loadPulls()
-  }, [path])
+  if (error) return <ErrorMessage error={error} onRetry={retry} />
+  if (!data) return <p>Loading...</p>
 
-  if (error) return <p role="alert">{error}</p>
-  if (!pulls) return <p>Loading...</p>
+  const { pulls, has_next } = data
 
   return (
     <>
@@ -110,7 +91,7 @@ function PullList({ path, state, page }: { path: string; state: string; page: nu
             Previous
           </Link>
         )}
-        {hasNext && (
+        {has_next && (
           <Link to={`?state=${state}&page=${page + 1}`} className="underline">
             Next
           </Link>

@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
+import { useApi } from './api'
+import ErrorMessage from './ErrorMessage'
 
 type Repo = {
   full_name: string
@@ -7,34 +9,14 @@ type Repo = {
 }
 
 function ReposPage() {
-  const [repos, setRepos] = useState<Repo[] | null>(null)
-  const [installUrl, setInstallUrl] = useState('')
+  const { data, error, retry } = useApi<{ repos: Repo[]; install_url: string }>('/repos')
   const [search, setSearch] = useState('')
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    async function loadRepos() {
-      try {
-        const response = await fetch('http://localhost:8000/repos', {
-          credentials: 'include',
-        })
-        const data = await response.json()
-        if (response.ok) {
-          setRepos(data.repos)
-          setInstallUrl(data.install_url)
-        } else {
-          setError(data.detail)
-        }
-      } catch {
-        setError('Could not load your repositories. Please try again.')
-      }
-    }
-    loadRepos()
-  }, [])
 
   function content() {
-    if (error) return <p role="alert">{error}</p>
-    if (!repos) return <p>Loading...</p>
+    if (error) return <ErrorMessage error={error} onRetry={retry} />
+    if (!data) return <p>Loading...</p>
+
+    const { repos, install_url: installUrl } = data
     if (repos.length === 0) {
       return (
         <>

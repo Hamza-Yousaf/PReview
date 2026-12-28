@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { request, type ApiError } from './api'
 import AnalysisHistory, { Outdated } from './AnalysisHistory'
 import Comparison from './Comparison'
+import ErrorMessage from './ErrorMessage'
 import Findings from './Findings'
 import Summary from './Summary'
 
@@ -12,6 +14,8 @@ export type Analysis = {
   status: 'queued' | 'running' | 'completed' | 'partial' | 'failed'
   head_commit: string
   failed_analyzers: string[]
+  // Why the analysis could not run. Null if it could
+  error: string | null
   findings: number
   // Null for analyses from before findings were matched
   introduced: number | null
@@ -27,10 +31,13 @@ function AnalysisPanel({ headCommit }: { headCommit: string }) {
   const [currentCommit, setCurrentCommit] = useState(headCommit)
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
-  const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState<ApiError | null>(null)
+  const [startError, setStartError] = useState<ApiError | null>(null)
+  // Changing this loads the analyses again
+  const [attempt, setAttempt] = useState(0)
 
   const pullPath = `/repos/${owner}/${name}/pulls/${number}`
-  const url = `http://localhost:8000${pullPath}/analyses`
+  const path = `${pullPath}/analyses`
   const latest = analyses.at(0)
   const analysis = analysisId
     ? analyses.find(({ id }) => id === Number(analysisId))
@@ -43,16 +50,10 @@ function AnalysisPanel({ headCommit }: { headCommit: string }) {
   useEffect(() => {
     async function loadAnalyses() {
       try {
-        const response = await fetch(url, { credentials: 'include' })
-        const data = await response.json()
-        if (response.ok) {
-          setAnalyses(data)
-          setError('')
-        } else {
-          setError(data.detail)
-        }
-      } catch {
-        setError('Could not load the analyses.')
+        setAnalyses(await request<Analysis[]>(path))
+        setLoadError(null)
+      } catch (error) {
+        setLoadError(error as ApiError)
       }
       setLoading(false)
     }
@@ -62,25 +63,20 @@ function AnalysisPanel({ headCommit }: { headCommit: string }) {
     if (!active) return
     const timer = setInterval(loadAnalyses, 2000)
     return () => clearInterval(timer)
-  }, [url, active])
+  }, [path, active, attempt])
 
   async function start() {
     setStarting(true)
-    setError('')
+    setStartError(null)
     try {
-      const response = await fetch(url, { method: 'POST', credentials: 'include' })
-      const data = await response.json()
-      if (response.ok) {
-        setAnalyses([data, ...analyses])
-        // It may be newer than the one the page was loaded with
-        setCurrentCommit(data.head_commit)
-        // Leave the past analysis to show the new one
-        if (analysisId) navigate(pullPath)
-      } else {
-        setError(data.detail)
-      }
-    } catch {
-      setError('Could not start the analysis. Please try again.')
+      const started = await request<Analysis>(path, { method: 'POST' })
+      setAnalyses([started, ...analyses])
+      // It may be newer than the one the page was loaded with
+      setCurrentCommit(started.head_commit)
+      // Leave the past analysis to show the new one
+      if (analysisId) navigate(pullPath)
+    } catch (error) {
+      setStartError(error as ApiError)
     }
     setStarting(false)
   }
@@ -102,7 +98,7 @@ function AnalysisPanel({ headCommit }: { headCommit: string }) {
           {analysis.head_commit !== currentCommit && <Outdated />}
         </p>
       )}
-      {analysisId && !analysis && !loading && !error && (
+      {analysisId && !analysis && !loading && !loadError && (
         <p role="alert">Analysis not found.</p>
       )}
       {analysisId && latest && analysis !== latest && (
@@ -110,7 +106,15 @@ function AnalysisPanel({ headCommit }: { headCommit: string }) {
           View the latest analysis
         </Link>
       )}
-      {error && <p role="alert">{error}</p>}
+      {loadError && (
+        <ErrorMessage error={loadError} onRetry={() => setAttempt(attempt + 1)} />
+      )}
+      {startError && <ErrorMessage error={startError} onRetry={start} />}
+      {analysis?.error && (
+        <p role="alert" className="mt-2 text-sm">
+          {analysis.error}
+        </p>
+      )}
       {past.length > 0 && (
         <AnalysisHistory
           analyses={past}
@@ -121,7 +125,7 @@ function AnalysisPanel({ headCommit }: { headCommit: string }) {
       {analysis && analysis.failed_analyzers.length > 0 && (
         <p role="alert" className="mt-2 text-sm">
           These analyzers failed, so their findings are missing:{' '}
-          {analysis.failed_analyzers.join(', ')}
+          {analysis.failed_analyzers.join(', ')}. Start a new analysis to try again.
         </p>
       )}
       {(analysis?.status === 'completed' || analysis?.status === 'partial') && (

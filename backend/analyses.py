@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterable
 from typing import Annotated
 
@@ -11,9 +12,12 @@ from sqlalchemy.orm import Session
 from auth import CurrentUser, get_access_token
 from database import get_db
 from fetch import get_commits
+from logs import current_analysis
 from matching import compare_findings
 from models import CATEGORIES, SEVERITIES, Analysis, Finding, User
 from worker import run_analysis
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -83,6 +87,7 @@ def to_dict(analysis: Analysis, findings: int, introduced: int | None) -> dict:
         "status": analysis.status,
         "head_commit": analysis.head_commit,
         "failed_analyzers": analysis.failed_analyzers,
+        "error": analysis.error,
         "findings": findings,
         "introduced": introduced,
     }
@@ -114,13 +119,18 @@ def start_analysis(
         # The database allows only one active analysis per pull request
         raise HTTPException(409, "This pull request is already being analyzed.")
 
+    current_analysis.set(analysis.id)
     try:
         run_analysis.delay(analysis.id)
     except OperationalError:
         # Without this it would stay queued and block new analyses
         analysis.status = "failed"
+        analysis.error = (
+            "Could not queue the analysis. Check that Redis is running, then try again."
+        )
         db.commit()
-        raise HTTPException(503, "Could not queue the analysis. Is Redis running?")
+        raise HTTPException(503, analysis.error)
+    logger.info("Queued the analysis of %s#%s", repo, number)
     return to_dict(analysis, findings=0, introduced=0)
 
 

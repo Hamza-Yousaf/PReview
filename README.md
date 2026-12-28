@@ -53,4 +53,14 @@ docker compose up --build --renew-anon-volumes
 
 After changing `.env`, stop the app and run `docker compose up` again.
 
+### Read the logs
+
+The API and the worker write each log line as JSON, with the ID of the analysis it belongs to. To follow one analysis, search for its ID:
+
+```sh
+docker compose logs backend worker | grep '"analysis_id": 12,'
+```
+
+The ID is in the address of a past analysis. Errors shown in PReview are short, and their full details are in the logs. GitHub tokens and code are left out.
+
 Stop the app with `Ctrl+C`, then remove the containers with `docker compose down`.

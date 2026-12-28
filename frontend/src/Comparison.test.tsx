@@ -112,5 +112,5 @@ test('shows errors', async () => {
   cleanup()
 
   openComparison(() => Promise.reject(new Error()))
-  expect((await screen.findByRole('alert')).textContent).toContain('Could not load')
+  expect((await screen.findByRole('alert')).textContent).toContain('Could not reach')
 })
