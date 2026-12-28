@@ -66,8 +66,9 @@ def test_finds_a_vulnerable_package(scan):
     assert finding.severity == "Critical"
     assert finding.rule == "GHSA-1"
     assert finding.file == "web/package-lock.json"
-    for text in ["lodash", "4.17.11", "Bad merge", "GHSA-1"]:
-        assert text in finding.message
+    assert (finding.package, finding.version) == ("lodash", "4.17.11")
+    assert finding.message == "Bad merge"
+    assert finding.advisory_url == "https://osv.dev/GHSA-1"
 
 
 def test_each_vulnerability_is_a_finding(scan):
@@ -84,14 +85,17 @@ def test_ids_of_one_vulnerability_are_one_finding(scan):
 
     [finding] = scan(package)
 
-    assert "Bad" in finding.message
+    assert finding.message == "Bad"
+    # The link opens the advisory that the summary is from
+    assert finding.rule == "GHSA-1"
+    assert finding.advisory_url == "https://osv.dev/GHSA-1"
 
 
 def test_vulnerability_without_a_summary(scan):
     [finding] = scan(make_package("a", "1.0", ("7.5", {"PYSEC-1": None})))
 
-    assert "PYSEC-1" in finding.message
-    assert "None" not in finding.message
+    assert finding.message == "Known vulnerability"
+    assert finding.advisory_url == "https://osv.dev/PYSEC-1"
 
 
 @pytest.mark.parametrize(
@@ -124,6 +128,68 @@ def test_message_says_when_the_severity_is_an_estimate(scan, score, id, estimate
     [finding] = scan(make_package("a", "1.0", (score, {id: "Bad"})))
 
     assert ("estimate" in finding.message) == estimated
+
+
+def test_malicious_package_with_several_ids(scan):
+    # The advisory with the summary is not the one that marks it as malicious
+    [finding] = scan(make_package("a", "1.0", ("", {"GHSA-1": "Bad", "MAL-1": None})))
+
+    assert finding.severity == "Critical"
+    assert "estimate" not in finding.message
+
+
+def affects(*fixed, name="a", type="ECOSYSTEM"):
+    """Return the part of an advisory that says which versions have the fix."""
+    events = [{"introduced": "0"}, *({"fixed": version} for version in fixed)]
+    return {"package": {"name": name}, "ranges": [{"type": type, "events": events}]}
+
+
+@pytest.mark.parametrize(
+    ("ecosystem", "version", "affected", "expected"),
+    [
+        ("PyPI", "1.0", [affects("1.0.1")], "1.0.1"),
+        ("PyPI", "1.0", [], None),
+        ("PyPI", "1.0", [affects()], None),
+        # Compared as numbers, not as text
+        ("PyPI", "2.9", [affects("2.10")], "2.10"),
+        # Each maintained release line gets its own fix
+        ("PyPI", "3.2", [affects("4.0.1", "3.1.13", "3.2.5")], "3.2.5"),
+        ("PyPI", "3.2", [affects("4.0.1"), affects("3.2.5")], "3.2.5"),
+        ("PyPI", "2.0", [affects("1.5")], None),
+        ("PyPI", "2.0rc1", [affects("2.0")], "2.0"),
+        # One advisory can cover several packages
+        ("npm", "1.0.0", [affects("1.0.1", name="b"), affects("1.0.2")], "1.0.2"),
+        ("npm", "1.0.0", [affects("1.0.1", name="b")], None),
+        ("npm", "1.0.0", [{"ranges": affects("1.0.1")["ranges"]}], None),
+        # Commits are not versions
+        ("npm", "1.0.0", [affects("11918ea", type="GIT")], None),
+        # Only npm allows names such as canary
+        ("npm", "15.0.0-canary.3", [affects("15.0.0-canary.20")], "15.0.0-canary.20"),
+        ("npm", "15.0.0-canary.3", [affects("15.0.0")], "15.0.0"),
+        # A version that can't be read must not fail the analysis
+        ("npm", "1.0.0", [affects("unknown", "1.0.1")], "1.0.1"),
+        ("npm", "unknown", [affects("1.0.1")], None),
+    ],
+)
+def test_fixed_version(scan, ecosystem, version, affected, expected):
+    package = make_package("a", version, ("7.5", {"GHSA-1": "Bad"}))
+    package["package"]["ecosystem"] = ecosystem
+    package["vulnerabilities"][0]["affected"] = affected
+
+    [finding] = scan(package)
+
+    assert finding.fixed_version == expected
+
+
+def test_fixed_version_belongs_to_the_vulnerability(scan):
+    package = make_package("a", "1.0.0", ("7.5", {"X-1": "x"}), ("7.5", {"X-2": "y"}))
+    first, second = package["vulnerabilities"]
+    first["affected"] = [affects("1.0.1")]
+    second["affected"] = [affects("1.0.2")]
+
+    findings = scan(package)
+
+    assert [finding.fixed_version for finding in findings] == ["1.0.1", "1.0.2"]
 
 
 @pytest.mark.parametrize(

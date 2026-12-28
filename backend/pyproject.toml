@@ -12,9 +12,11 @@ dependencies = [
     "httpx>=0.29.0",
     "itsdangerous>=2.2.0",
     "lizard>=1.26.2",
+    "packaging>=26.3",
     "psycopg[binary]>=3.3.11",
     "ruamel-yaml>=0.19.1",
     "semgrep==1.190.0",
+    "semver>=3.2.2",
     "sqlalchemy>=2.1.10",
 ]
 
