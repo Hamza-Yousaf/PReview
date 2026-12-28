@@ -29,6 +29,12 @@ function openPage(data: object, status = 200, analyses: object[] = []) {
   const fetch = vi.fn<(url: string) => Promise<Response>>((url) => {
     if (url.endsWith('/files')) return Promise.resolve(Response.json({ files: [] }))
     if (url.endsWith('/analyses')) return Promise.resolve(Response.json(analyses))
+    if (url.endsWith('/summary')) {
+      return Promise.resolve(Response.json({ severities: {}, categories: {} }))
+    }
+    if (url.endsWith('/findings')) {
+      return Promise.resolve(Response.json({ findings: [], files: [] }))
+    }
     return Promise.resolve(Response.json(data, { status }))
   })
   vi.stubGlobal('fetch', fetch)
