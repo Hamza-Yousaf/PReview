@@ -29,6 +29,7 @@ def test_get_commits_from_fork(monkeypatch):
         f"{API}/pulls/1": {
             "base": {"sha": "base", "repo": {"full_name": "octocat/hello"}},
             "head": {"sha": "head", "repo": {"full_name": "someone/hello"}},
+            "changed_files": 1,
         },
         # The original repo is used even though the code is in a fork
         f"{API}/compare/base...head": {"merge_base_commit": {"sha": "split"}},
