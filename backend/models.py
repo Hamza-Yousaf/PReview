@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import ARRAY, BigInteger, DateTime, ForeignKey, Index, String, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
 
@@ -57,14 +57,14 @@ class Analysis(Base):
     failed_analyzers: Mapped[list[str]] = mapped_column(
         ARRAY(String), server_default="{}"
     )
-    findings: Mapped[list["Finding"]] = relationship()
 
 
 class Finding(Base):
     __tablename__ = "findings"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    analysis_id: Mapped[int] = mapped_column(ForeignKey("analyses.id"))
+    # The index finds an analysis's findings without reading the whole table
+    analysis_id: Mapped[int] = mapped_column(ForeignKey("analyses.id"), index=True)
     # The name of the rule that matched
     rule: Mapped[str]
     # Critical, High, Medium or Low

@@ -41,7 +41,9 @@ async function openPanel(api: {
     (url, options) => {
       if (options.method === 'POST') return Promise.resolve(api.start!())
       if (url.endsWith('/findings')) {
-        return Promise.resolve(Response.json({ findings: api.findings ?? [] }))
+        const findings = api.findings ?? []
+        const files = findings.length > 0 ? ['main.py'] : []
+        return Promise.resolve(Response.json({ findings, files }))
       }
       if (url.endsWith('/summary')) {
         const empty = { severities: {}, categories: {} }
@@ -204,7 +206,7 @@ test.each(['completed', 'partial'])('shows a summary when %s', async (status) =>
   await openPanel({ latest: analysis(status), findings: [finding], summary })
   await wait(0)
 
-  const counts = screen.getByText('1 High introduced')
+  const counts = screen.getByText('1 High')
   const message = screen.getByText('User input in a query')
   expect(counts.compareDocumentPosition(message)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   // Only a partial analysis has a warning

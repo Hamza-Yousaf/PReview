@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import Summary from './Summary'
 
@@ -7,20 +8,24 @@ afterEach(cleanup)
 function openSummary(response: () => Promise<Response>, partial = false) {
   const fetch = vi.fn(response)
   vi.stubGlobal('fetch', fetch)
-  const { container } = render(<Summary analysisId={12} partial={partial} />)
+  const { container } = render(
+    <MemoryRouter>
+      <Summary analysisId={12} partial={partial} />
+    </MemoryRouter>,
+  )
   return { fetch, container }
 }
 
 test('shows the counts by severity and category', async () => {
-  const { fetch } = openSummary(async () =>
+  const { fetch, container } = openSummary(async () =>
     Response.json({
       severities: { High: 2, Medium: 1 },
       categories: { Security: 2, Bug: 1 },
     }),
   )
 
-  expect(await screen.findByText('2 High, 1 Medium introduced')).toBeTruthy()
-  expect(screen.getByText('2 Security, 1 Bug')).toBeTruthy()
+  await screen.findByText('2 High')
+  expect(container.textContent).toBe('2 High, 1 Medium introduced2 Security, 1 Bug')
   expect(screen.queryByText(/may be too low/i)).toBeNull()
   expect(fetch).toHaveBeenCalledWith('http://localhost:8000/analyses/12/summary', {
     credentials: 'include',
@@ -62,4 +67,15 @@ test('shows an error when the API cannot be reached', async () => {
 
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.queryByText(/introduced/)).toBeNull()
+})
+
+test('links each count to the findings it counted', async () => {
+  openSummary(async () =>
+    Response.json({ severities: { High: 2 }, categories: { Security: 2 } }),
+  )
+
+  const severity = await screen.findByRole('link', { name: '2 High' })
+  expect(severity.getAttribute('href')).toBe('/?severity=High&introduced=true')
+  const category = screen.getByRole('link', { name: '2 Security' })
+  expect(category.getAttribute('href')).toBe('/?category=Security&introduced=true')
 })

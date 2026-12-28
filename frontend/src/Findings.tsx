@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import Filters from './Filters'
 
 type Finding = {
   id: number
@@ -27,34 +29,63 @@ const colors = {
   Low: 'text-gray-600 dark:text-gray-400',
 }
 
+type Result = {
+  // The filters these findings match
+  query: string
+  findings: Finding[]
+  // Every file with findings, whatever the filters are
+  files: string[]
+}
+
 // Partial means some analyzers failed, so an empty list doesn't mean the code is clean
 function Findings({ analysisId, partial }: { analysisId: number; partial: boolean }) {
-  const [findings, setFindings] = useState<Finding[] | null>(null)
+  const [searchParams] = useSearchParams()
+  const [result, setResult] = useState<Result | null>(null)
   const [error, setError] = useState('')
 
+  // Only the filters, without anything else in the URL
+  const filters = new URLSearchParams()
+  for (const name of ['severity', 'category', 'file', 'introduced']) {
+    const value = searchParams.get(name)
+    if (value) filters.set(name, value)
+  }
+  const query = filters.toString()
+
   useEffect(() => {
+    // Set when the filters change before the answer arrives
+    let outdated = false
+
     async function loadFindings() {
+      const url = `http://localhost:8000/analyses/${analysisId}/findings`
       try {
-        const response = await fetch(
-          `http://localhost:8000/analyses/${analysisId}/findings`,
-          { credentials: 'include' },
-        )
+        const response = await fetch(query ? `${url}?${query}` : url, {
+          credentials: 'include',
+        })
         const data = await response.json()
+        if (outdated) return
         if (response.ok) {
-          setFindings(data.findings)
+          setResult({ query, findings: data.findings, files: data.files })
+          setError('')
+        } else if (response.status === 422) {
+          setError('The filters in the URL are not valid.')
         } else {
           setError(data.detail)
         }
       } catch {
-        setError('Could not load the findings. Please try again.')
+        if (!outdated) setError('Could not load the findings. Please try again.')
       }
     }
     loadFindings()
-  }, [analysisId])
 
-  if (error) return <p role="alert">{error}</p>
-  if (!findings) return <p>Loading findings...</p>
-  if (findings.length === 0) {
+    return () => {
+      outdated = true
+    }
+  }, [analysisId, query])
+
+  if (!result) {
+    return error ? <p role="alert">{error}</p> : <p>Loading findings...</p>
+  }
+  if (result.files.length === 0) {
     return (
       <p>
         {partial
@@ -62,6 +93,38 @@ function Findings({ analysisId, partial }: { analysisId: number; partial: boolea
           : 'The analysis found no problems.'}
       </p>
     )
+  }
+
+  return (
+    <>
+      <Filters files={result.files} active={query !== ''} />
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : result.query !== query ? (
+        <p className="mt-4">Loading findings...</p>
+      ) : (
+        <FindingGroups
+          findings={result.findings}
+          partial={partial}
+          filtered={query !== ''}
+          group={filters.get('introduced')}
+        />
+      )}
+    </>
+  )
+}
+
+function FindingGroups(props: {
+  findings: Finding[]
+  partial: boolean
+  filtered: boolean
+  // The value of the introduced filter
+  group: string | null
+}) {
+  const { findings, partial, filtered, group } = props
+
+  if (findings.length === 0) {
+    return <p className="mt-4">No findings match these filters.</p>
   }
 
   if (findings.some((finding) => finding.introduced === null)) {
@@ -78,33 +141,42 @@ function Findings({ analysisId, partial }: { analysisId: number; partial: boolea
   const introduced = findings.filter((finding) => finding.introduced)
   const existing = findings.filter((finding) => !finding.introduced)
 
+  // An empty group only means there are no problems when nothing was filtered out
+  let noIntroduced = 'This pull request introduced no problems.'
+  let noExisting = 'No existing problems remain in the changed files.'
+  if (filtered) {
+    noIntroduced = 'No introduced findings match these filters.'
+    noExisting = 'No existing findings match these filters.'
+  } else if (partial) {
+    noIntroduced = 'The other analyzers found no introduced problems.'
+    noExisting = 'The other analyzers found no existing problems.'
+  }
+
   return (
     <>
-      <h3 className="mt-4 font-semibold">Introduced ({introduced.length})</h3>
-      {introduced.length > 0 ? (
-        <FindingList findings={introduced} />
-      ) : (
-        <p>
-          {partial
-            ? 'The other analyzers found no introduced problems.'
-            : 'This pull request introduced no problems.'}
-        </p>
+      {group !== 'false' && (
+        <>
+          <h3 className="mt-4 font-semibold">Introduced ({introduced.length})</h3>
+          {introduced.length > 0 ? (
+            <FindingList findings={introduced} />
+          ) : (
+            <p>{noIntroduced}</p>
+          )}
+        </>
       )}
-      {/* Closed until the user clicks the summary */}
-      <details className="mt-4">
-        <summary className="cursor-pointer font-semibold">
-          Existing ({existing.length})
-        </summary>
-        {existing.length > 0 ? (
-          <FindingList findings={existing} />
-        ) : (
-          <p>
-            {partial
-              ? 'The other analyzers found no existing problems.'
-              : 'No existing problems remain in the changed files.'}
-          </p>
-        )}
-      </details>
+      {group !== 'true' && (
+        // Closed until the user clicks it, unless they filtered for this group
+        <details className="mt-4" open={group === 'false'}>
+          <summary className="cursor-pointer font-semibold">
+            Existing ({existing.length})
+          </summary>
+          {existing.length > 0 ? (
+            <FindingList findings={existing} />
+          ) : (
+            <p>{noExisting}</p>
+          )}
+        </details>
+      )}
     </>
   )
 }

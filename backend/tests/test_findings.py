@@ -90,7 +90,8 @@ def test_returns_findings(client, db, user):
                 "fixed_version": None,
                 "advisory_url": None,
             }
-        ]
+        ],
+        "files": ["main.py"],
     }
 
 
@@ -160,7 +161,58 @@ def test_only_findings_of_this_analysis(client, db, user):
     response = client.get(f"/analyses/{clean.id}/findings")
 
     assert response.status_code == 200
-    assert response.json() == {"findings": []}
+    assert response.json() == {"findings": [], "files": []}
+
+
+@pytest.mark.parametrize(
+    ("filters", "expected"),
+    [
+        ({}, [1, 2, 3, 4]),
+        ({"severity": "High"}, [1, 2]),
+        ({"category": "Bug"}, [2, 3]),
+        ({"file": "web/a b&c.ts"}, [2, 4]),
+        ({"introduced": "true"}, [1, 3]),
+        ({"introduced": "false"}, [2, 4]),
+        # A finding has to match every filter
+        ({"severity": "High", "category": "Bug"}, [2]),
+        ({"severity": "High", "category": "Bug", "introduced": "true"}, []),
+        ({"severity": "Unknown"}, []),
+    ],
+)
+def test_filters_findings(client, db, user, filters, expected):
+    analysis = add_analysis(db, user)
+    other_file = "web/a b&c.ts"
+    add_finding(db, analysis, "High", line=1)
+    add_finding(
+        db, analysis, "High", other_file, line=2, introduced=False, category="Bug"
+    )
+    add_finding(db, analysis, "Medium", line=3, category="Bug")
+    add_finding(db, analysis, "Low", other_file, line=4, introduced=False)
+
+    response = client.get(f"/analyses/{analysis.id}/findings", params=filters)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert [finding["start_line"] for finding in data["findings"]] == expected
+    # Every file can still be picked
+    assert data["files"] == ["main.py", other_file]
+
+
+def test_filters_only_search_this_analysis(client, db, user):
+    add_finding(db, add_analysis(db, user))
+    other = add_analysis(db, user, pull_number=2)
+
+    response = client.get(f"/analyses/{other.id}/findings?severity=High")
+
+    assert response.json() == {"findings": [], "files": []}
+
+
+def test_introduced_filter_must_be_true_or_false(client, db, user):
+    analysis = add_analysis(db, user)
+
+    response = client.get(f"/analyses/{analysis.id}/findings?introduced=maybe")
+
+    assert response.status_code == 422
 
 
 def test_other_users_cannot_see_findings(client, db):

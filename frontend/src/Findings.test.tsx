@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import Findings from './Findings'
 
@@ -43,8 +44,37 @@ function vulnerability(fixedVersion: string | null) {
 function openFindings(response: () => Promise<Response>, partial = false) {
   const fetch = vi.fn(response)
   vi.stubGlobal('fetch', fetch)
-  render(<Findings analysisId={12} partial={partial} />)
+  const router = createMemoryRouter([
+    { path: '/', element: <Findings analysisId={12} partial={partial} /> },
+  ])
+  render(<RouterProvider router={router} />)
   return fetch
+}
+
+// Answers each request with the findings that match its filters, like the API
+function openWithFilters(search: string, findings: ReturnType<typeof finding>[]) {
+  const fetch = vi.fn<(url: string) => Promise<Response>>(async (url) => {
+    const filters = [...new URL(url).searchParams]
+    return Response.json({
+      findings: findings.filter((item) =>
+        filters.every(
+          ([name, value]) => String(item[name as keyof typeof item]) === value,
+        ),
+      ),
+      files: [...new Set(findings.map((item) => item.file))],
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const router = createMemoryRouter(
+    [{ path: '/', element: <Findings analysisId={12} partial={false} /> }],
+    { initialEntries: [`/${search}`] },
+  )
+  render(<RouterProvider router={router} />)
+  return { fetch, router }
+}
+
+function select(label: string) {
+  return screen.getByLabelText<HTMLSelectElement>(label)
 }
 
 test('lists findings in the order the API gives', async () => {
@@ -54,6 +84,7 @@ test('lists findings in the order the API gives', async () => {
         finding(1, 'High', 'Security', 'api/users.py'),
         finding(2, 'Medium', 'Bug', 'web/server.ts'),
       ],
+      files: ['a.py'],
     }),
   )
 
@@ -81,6 +112,7 @@ test('shows introduced findings first and collapses existing ones', async () => 
         finding(4, 'Low', 'Bug', 'd.py', true),
         finding(5, 'Low', 'Bug', 'e.py', false),
       ],
+      files: ['a.py'],
     }),
   )
 
@@ -111,6 +143,7 @@ test('keeps the messages of other rules behind a toggle', async () => {
           other_messages: ['Second message', 'Third message'],
         },
       ],
+      files: ['a.py'],
     }),
   )
 
@@ -129,6 +162,7 @@ test('uses the singular for one other message', async () => {
       findings: [
         { ...finding(1, 'High', 'Security', 'a.py'), other_messages: ['Second'] },
       ],
+      files: ['a.py'],
     }),
   )
 
@@ -137,7 +171,10 @@ test('uses the singular for one other message', async () => {
 
 test('has no toggle without other messages', async () => {
   openFindings(async () =>
-    Response.json({ findings: [finding(1, 'High', 'Security', 'a.py')] }),
+    Response.json({
+      findings: [finding(1, 'High', 'Security', 'a.py')],
+      files: ['a.py'],
+    }),
   )
 
   await screen.findByText('Problem 1')
@@ -151,6 +188,7 @@ test('shows the last line only when there are several', async () => {
         finding(1, 'High', 'Security', 'a.py'),
         { ...finding(2, 'High', 'Security', 'b.py'), end_line: 7 },
       ],
+      files: ['a.py'],
     }),
   )
 
@@ -159,7 +197,10 @@ test('shows the last line only when there are several', async () => {
 })
 
 test('shows the package, the fix and the advisory', async () => {
-  openFindings(async () => Response.json({ findings: [vulnerability('4.17.12')] }))
+  openFindings(async () => Response.json({
+    findings: [vulnerability('4.17.12')],
+    files: ['a.py'],
+  }))
 
   const item = await screen.findByRole('listitem')
 
@@ -180,7 +221,10 @@ test('shows the package, the fix and the advisory', async () => {
 })
 
 test('says so when no fixed version is known', async () => {
-  openFindings(async () => Response.json({ findings: [vulnerability(null)] }))
+  openFindings(async () => Response.json({
+    findings: [vulnerability(null)],
+    files: ['a.py'],
+  }))
 
   expect(await screen.findByText(/no fixed version/i)).toBeTruthy()
   expect(screen.queryByText(/null/)).toBeNull()
@@ -188,7 +232,10 @@ test('says so when no fixed version is known', async () => {
 
 test('shows dependency findings from before packages were saved', async () => {
   openFindings(async () =>
-    Response.json({ findings: [finding(1, 'High', 'Dependency', 'uv.lock')] }),
+    Response.json({
+      findings: [finding(1, 'High', 'Dependency', 'uv.lock')],
+      files: ['a.py'],
+    }),
   )
 
   expect(await screen.findByText('Problem 1')).toBeTruthy()
@@ -198,7 +245,10 @@ test('shows dependency findings from before packages were saved', async () => {
 
 test('says so when every problem was already there', async () => {
   openFindings(async () =>
-    Response.json({ findings: [finding(1, 'High', 'Security', 'a.py', false)] }),
+    Response.json({
+      findings: [finding(1, 'High', 'Security', 'a.py', false)],
+      files: ['a.py'],
+    }),
   )
 
   expect(await screen.findByText('Introduced (0)')).toBeTruthy()
@@ -208,7 +258,10 @@ test('says so when every problem was already there', async () => {
 
 test('counts zero existing findings', async () => {
   openFindings(async () =>
-    Response.json({ findings: [finding(1, 'High', 'Security', 'a.py', true)] }),
+    Response.json({
+      findings: [finding(1, 'High', 'Security', 'a.py', true)],
+      files: ['a.py'],
+    }),
   )
 
   expect(await screen.findByText('Introduced (1)')).toBeTruthy()
@@ -222,6 +275,7 @@ test.each([true, false])(
       async () =>
         Response.json({
           findings: [finding(1, 'High', 'Security', 'a.py', introduced)],
+          files: ['a.py'],
         }),
       true,
     )
@@ -235,7 +289,10 @@ test.each([true, false])(
 
 test('does not group findings from before matching was added', async () => {
   openFindings(async () =>
-    Response.json({ findings: [finding(1, 'High', 'Security', 'a.py', null)] }),
+    Response.json({
+      findings: [finding(1, 'High', 'Security', 'a.py', null)],
+      files: ['a.py'],
+    }),
   )
 
   expect((await screen.findByText('Problem 1')).closest('details')).toBeNull()
@@ -244,7 +301,7 @@ test('does not group findings from before matching was added', async () => {
 })
 
 test('says so when nothing was found', async () => {
-  openFindings(async () => Response.json({ findings: [] }))
+  openFindings(async () => Response.json({ findings: [], files: [] }))
 
   expect(await screen.findByText(/no problems/i)).toBeTruthy()
   expect(screen.queryByRole('listitem')).toBeNull()
@@ -270,4 +327,121 @@ test('shows an error when the API cannot be reached', async () => {
 
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.queryByText(/no problems/i)).toBeNull()
+})
+
+const several = [
+  finding(1, 'High', 'Security', 'a.py'),
+  finding(2, 'Low', 'Bug', 'src/b & c.ts'),
+  finding(3, 'Low', 'Security', 'a.py', false),
+]
+
+test('reads the filters from the URL', async () => {
+  const { fetch } = openWithFilters('?severity=Low&introduced=true', several)
+
+  expect(await screen.findByText('Problem 2')).toBeTruthy()
+  expect(screen.queryByText('Problem 1')).toBeNull()
+  expect(fetch.mock.lastCall?.[0]).toBe(
+    'http://localhost:8000/analyses/12/findings?severity=Low&introduced=true',
+  )
+  expect(select('Severity').value).toBe('Low')
+  expect(select('Group').value).toBe('true')
+  expect(select('Category').value).toBe('')
+})
+
+test.each([
+  ['Severity', 'High', '?severity=High', [1]],
+  ['Category', 'Security', '?category=Security', [1, 3]],
+  ['File', 'src/b & c.ts', '?file=src%2Fb+%26+c.ts', [2]],
+  ['Group', 'false', '?introduced=false', [3]],
+])('filters by %s and keeps it in the URL', async (label, value, search, expected) => {
+  const { router } = openWithFilters('', several)
+  await screen.findByText('Problem 1')
+
+  fireEvent.change(select(label), { target: { value } })
+
+  await vi.waitFor(() => {
+    const messages = screen.getAllByText(/^Problem/).map((item) => item.textContent)
+    expect(messages).toEqual(expected.map((id) => `Problem ${id}`))
+  })
+  expect(router.state.location.search).toBe(search)
+})
+
+test('combines filters, goes back and clears them', async () => {
+  const { router } = openWithFilters('?severity=Low', several)
+  await screen.findByText('Problem 2')
+
+  fireEvent.change(select('Category'), { target: { value: 'Security' } })
+  await vi.waitFor(() => expect(screen.queryByText('Problem 2')).toBeNull())
+  expect(router.state.location.search).toBe('?severity=Low&category=Security')
+
+  await router.navigate(-1)
+  expect(await screen.findByText('Problem 2')).toBeTruthy()
+  expect(select('Category').value).toBe('')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  expect(await screen.findByText('Problem 1')).toBeTruthy()
+  expect(router.state.location.search).toBe('')
+  expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+})
+
+test('does not call the code clean when the filters match nothing', async () => {
+  openWithFilters('?severity=Critical', several)
+
+  expect(await screen.findByText('No findings match these filters.')).toBeTruthy()
+  expect(screen.queryByText(/no problems/i)).toBeNull()
+  // The filters can still be changed
+  expect(select('Severity').value).toBe('Critical')
+})
+
+test.each(['?category=Bug', '?category=Security&file=a.py&severity=Low'])(
+  'does not call a group clean when it is filtered',
+  async (search) => {
+    openWithFilters(search, several)
+
+    expect(await screen.findByText(/^Problem/)).toBeTruthy()
+    expect(screen.queryByText(/no problems|no existing problems/i)).toBeNull()
+    expect(screen.getByText(/match these filters/)).toBeTruthy()
+  },
+)
+
+test('only shows the chosen group, already open', async () => {
+  openWithFilters('?introduced=false', several)
+
+  const details = (await screen.findByText('Existing (1)')).closest('details')!
+  expect(details.open).toBe(true)
+  expect(screen.queryByText(/^Introduced \(/)).toBeNull()
+})
+
+test('shows a filter for a file that is not in this analysis', async () => {
+  openWithFilters('?file=gone.py', several)
+
+  expect(await screen.findByText('No findings match these filters.')).toBeTruthy()
+  expect(select('File').value).toBe('gone.py')
+})
+
+test('explains a filter that is not valid', async () => {
+  // The API describes these errors with a list instead of text
+  openFindings(async () => Response.json({ detail: [{ msg: 'Bad' }] }, { status: 422 }))
+
+  expect((await screen.findByRole('alert')).textContent).toContain('filters')
+})
+
+test('ignores a slow answer for older filters', async () => {
+  let answerFirst: (response: Response) => void = () => {}
+  const answers = [
+    Promise.resolve(Response.json({ findings: several, files: ['a.py'] })),
+    new Promise<Response>((resolve) => (answerFirst = resolve)),
+    Promise.resolve(Response.json({ findings: [several[1]], files: ['a.py'] })),
+  ]
+  openFindings(() => answers.shift()!)
+  await screen.findByText('Problem 1')
+
+  fireEvent.change(select('Severity'), { target: { value: 'High' } })
+  fireEvent.change(select('Severity'), { target: { value: 'Low' } })
+  await screen.findByText('Problem 2')
+  answerFirst(Response.json({ findings: [several[0]], files: ['a.py'] }))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+
+  expect(screen.getByText('Problem 2')).toBeTruthy()
+  expect(screen.queryByText('Problem 1')).toBeNull()
 })
