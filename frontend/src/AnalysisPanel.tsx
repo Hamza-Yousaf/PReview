@@ -88,7 +88,11 @@ function AnalysisPanel() {
         // The key gives each analysis its own results instead of reusing the old ones
         <Fragment key={analysis.id}>
           <Summary analysisId={analysis.id} partial={analysis.status === 'partial'} />
-          <Findings analysisId={analysis.id} partial={analysis.status === 'partial'} />
+          <Findings
+            analysisId={analysis.id}
+            headCommit={analysis.head_commit}
+            partial={analysis.status === 'partial'}
+          />
         </Fragment>
       )}
     </>

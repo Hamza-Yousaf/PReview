@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import Filters from './Filters'
+import FindingDetails from './FindingDetails'
 
-type Finding = {
+export type Finding = {
   id: number
   severity: 'Critical' | 'High' | 'Medium' | 'Low'
   category: string
@@ -14,12 +15,17 @@ type Finding = {
   end_line: number
   // Null for analyses from before findings were matched
   introduced: boolean | null
-  // Only dependency findings have these four
+  snippet: string
+  // Null without a snippet, and for findings from before this was saved
+  snippet_start: number | null
+  // Only dependency findings have these five
   package: string | null
   version: string | null
   // Also null when no version has a fix
   fixed_version: string | null
   advisory_url: string | null
+  // Written in Markdown
+  advisory_details: string | null
 }
 
 const colors = {
@@ -38,7 +44,8 @@ type Result = {
 }
 
 // Partial means some analyzers failed, so an empty list doesn't mean the code is clean
-function Findings({ analysisId, partial }: { analysisId: number; partial: boolean }) {
+function Findings(props: { analysisId: number; headCommit: string; partial: boolean }) {
+  const { analysisId, headCommit, partial } = props
   const [searchParams] = useSearchParams()
   const [result, setResult] = useState<Result | null>(null)
   const [error, setError] = useState('')
@@ -105,6 +112,7 @@ function Findings({ analysisId, partial }: { analysisId: number; partial: boolea
       ) : (
         <FindingGroups
           findings={result.findings}
+          headCommit={headCommit}
           partial={partial}
           filtered={query !== ''}
           group={filters.get('introduced')}
@@ -116,12 +124,13 @@ function Findings({ analysisId, partial }: { analysisId: number; partial: boolea
 
 function FindingGroups(props: {
   findings: Finding[]
+  headCommit: string
   partial: boolean
   filtered: boolean
   // The value of the introduced filter
   group: string | null
 }) {
-  const { findings, partial, filtered, group } = props
+  const { findings, headCommit, partial, filtered, group } = props
 
   if (findings.length === 0) {
     return <p className="mt-4">No findings match these filters.</p>
@@ -133,7 +142,7 @@ function FindingGroups(props: {
         <p className="mt-2 text-sm">
           Start a new analysis to see which problems this pull request introduced.
         </p>
-        <FindingList findings={findings} />
+        <FindingList findings={findings} headCommit={headCommit} />
       </>
     )
   }
@@ -158,7 +167,7 @@ function FindingGroups(props: {
         <>
           <h3 className="mt-4 font-semibold">Introduced ({introduced.length})</h3>
           {introduced.length > 0 ? (
-            <FindingList findings={introduced} />
+            <FindingList findings={introduced} headCommit={headCommit} />
           ) : (
             <p>{noIntroduced}</p>
           )}
@@ -171,7 +180,7 @@ function FindingGroups(props: {
             Existing ({existing.length})
           </summary>
           {existing.length > 0 ? (
-            <FindingList findings={existing} />
+            <FindingList findings={existing} headCommit={headCommit} />
           ) : (
             <p>{noExisting}</p>
           )}
@@ -181,66 +190,75 @@ function FindingGroups(props: {
   )
 }
 
-function FindingList({ findings }: { findings: Finding[] }) {
+function FindingList(props: { findings: Finding[]; headCommit: string }) {
   return (
     <ul className="mt-2 divide-y divide-gray-200 rounded border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
-      {findings.map((finding) => (
-        <li key={finding.id} className="px-4 py-3 break-words">
-          <p className="text-sm">
-            <span className={`font-semibold ${colors[finding.severity]}`}>
-              {finding.severity}
-            </span>{' '}
-            {finding.category}
-          </p>
-          {finding.package && (
-            <p className="font-semibold">
-              {finding.package} {finding.version}
-            </p>
-          )}
-          <p>{finding.message}</p>
-          {finding.package && (
-            <p className="text-sm">
-              {finding.fixed_version
-                ? `Fixed in ${finding.fixed_version}`
-                : 'No fixed version is known'}
-            </p>
-          )}
-          {finding.advisory_url && (
-            <a
-              href={finding.advisory_url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-sm underline"
-            >
-              View advisory
-            </a>
-          )}
-          {finding.other_messages.length > 0 && (
-            <details className="my-1 text-sm">
-              <summary className="cursor-pointer">
-                {finding.other_messages.length} more{' '}
-                {finding.other_messages.length === 1 ? 'message' : 'messages'}
-              </summary>
-              <ul className="mt-1 list-disc space-y-1 pl-6">
-                {finding.other_messages.map((message) => (
-                  <li key={message}>{message}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-          <p className="font-mono text-sm text-gray-600 dark:text-gray-400">
-            {finding.file}
-            {/* A vulnerable package is not on a line */}
-            {!finding.package && (
-              <>
-                :{finding.start_line}
-                {finding.end_line > finding.start_line && `-${finding.end_line}`}
-              </>
-            )}
-          </p>
-        </li>
+      {props.findings.map((finding) => (
+        <FindingItem
+          key={finding.id}
+          finding={finding}
+          headCommit={props.headCommit}
+        />
       ))}
     </ul>
+  )
+}
+
+function FindingItem({ finding, headCommit }: { finding: Finding; headCommit: string }) {
+  const [open, setOpen] = useState(false)
+
+  let place = finding.file
+  // A vulnerable package is not on a line
+  if (!finding.package) {
+    place += `:${finding.start_line}`
+    if (finding.end_line > finding.start_line) place += `-${finding.end_line}`
+  }
+
+  return (
+    <li className="px-4 py-3 break-words">
+      <p className="text-sm">
+        <span className={`font-semibold ${colors[finding.severity]}`}>
+          {finding.severity}
+        </span>{' '}
+        {finding.category}
+      </p>
+      {finding.package && (
+        <p className="font-semibold">
+          {finding.package} {finding.version}
+        </p>
+      )}
+      <p>{finding.message}</p>
+      {finding.package && (
+        <p className="text-sm">
+          {finding.fixed_version
+            ? `Fixed in ${finding.fixed_version}`
+            : 'No fixed version is known'}
+        </p>
+      )}
+      {finding.advisory_url && (
+        <a
+          href={finding.advisory_url}
+          target="_blank"
+          rel="noreferrer"
+          className="text-sm underline"
+        >
+          View advisory
+        </a>
+      )}
+      <p className="font-mono text-sm text-gray-600 dark:text-gray-400">{place}</p>
+      <button
+        type="button"
+        aria-expanded={open}
+        // Tells the buttons apart in a screen reader. A lockfile can have many findings
+        aria-label={`Details for ${finding.package ? finding.message : place}`}
+        onClick={() => setOpen(!open)}
+        className="cursor-pointer text-sm underline"
+      >
+        Details
+      </button>
+      {/* Only open details are rendered, so a long list stays fast */}
+      {open && <FindingDetails finding={finding} headCommit={headCommit} />}
+    </li>
   )
 }
 

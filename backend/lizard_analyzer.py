@@ -39,6 +39,7 @@ def get_severity(complexity: int) -> str | None:
 def to_finding(function, severity: str, path: Path, code: Path) -> Finding:
     """Convert a function measured by Lizard to our own format."""
     start, end = function.start_line, function.end_line
+    snippet, snippet_start = get_snippet(path, start, end)
     return Finding(
         rule="cyclomatic-complexity",
         severity=severity,
@@ -47,7 +48,8 @@ def to_finding(function, severity: str, path: Path, code: Path) -> Finding:
         file=path.relative_to(code).as_posix(),
         start_line=start,
         end_line=end,
-        snippet=get_snippet(path, start, end),
+        snippet=snippet,
+        snippet_start=snippet_start,
         function=function.name,
         complexity=function.cyclomatic_complexity,
     )

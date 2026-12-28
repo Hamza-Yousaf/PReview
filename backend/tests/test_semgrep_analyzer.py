@@ -51,8 +51,9 @@ def test_finds_a_problem(our_rules, tmp_path):
     assert finding.category == "Security"
     assert finding.file == "src/main.py"
     assert (finding.start_line, finding.end_line) == (3, 6)
-    assert finding.snippet.startswith("httpx.get(")
+    assert finding.snippet.startswith("import httpx\n\nhttpx.get(")
     assert finding.snippet.endswith(")")
+    assert finding.snippet_start == 1
 
 
 def test_finds_nothing(our_rules, tmp_path):

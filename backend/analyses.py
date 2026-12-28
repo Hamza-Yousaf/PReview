@@ -27,11 +27,15 @@ class FindingResponse(BaseModel):
     end_line: int
     # Empty for findings saved before matching was added
     introduced: bool | None
-    # Only dependency findings have these four
+    snippet: str
+    # Empty without a snippet, and for findings saved before this was added
+    snippet_start: int | None
+    # Only dependency findings have these five
     package: str | None
     version: str | None
     fixed_version: str | None
     advisory_url: str | None
+    advisory_details: str | None
 
 
 class FindingsResponse(BaseModel):

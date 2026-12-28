@@ -80,8 +80,12 @@ class Finding(Base):
     file: Mapped[str]
     start_line: Mapped[int]
     end_line: Mapped[int]
-    # The code on those lines
+    # The code on those lines and a few around them.
+    # If there are many, it ends before the last one
     snippet: Mapped[str]
+    # The line the snippet starts at. Empty without a snippet, and for findings
+    # saved before this was added, whose snippets start at start_line
+    snippet_start: Mapped[int | None]
     # These two are empty for findings saved before matching was added.
     # The same problem has the same fingerprint in every version of the code
     fingerprint: Mapped[str | None]
@@ -90,9 +94,11 @@ class Finding(Base):
     # Only complexity findings have these two
     function: Mapped[str | None]
     complexity: Mapped[int | None]
-    # Only dependency findings have these four
+    # Only dependency findings have these five
     package: Mapped[str | None]
     version: Mapped[str | None]
     # Also empty when no version has a fix
     fixed_version: Mapped[str | None]
     advisory_url: Mapped[str | None]
+    # The full explanation, written in Markdown
+    advisory_details: Mapped[str | None]

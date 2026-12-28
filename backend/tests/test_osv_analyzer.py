@@ -254,3 +254,21 @@ def test_failure_is_an_error(monkeypatch, tmp_path, code):
 
     with pytest.raises(subprocess.CalledProcessError):
         run_osv_scanner(tmp_path)
+
+
+def test_saves_the_explanation_of_the_advisory(scan):
+    package = make_package("lodash", "4.17.11", ("9.1", {"A-1": "", "B-1": "Bad"}))
+    package["vulnerabilities"][0]["details"] = "Other text"
+    package["vulnerabilities"][1]["details"] = "A **long** explanation"
+
+    [finding] = scan(package)
+
+    # From the same advisory as the message
+    assert finding.message == "Bad"
+    assert finding.advisory_details == "A **long** explanation"
+
+
+def test_advisory_without_an_explanation(scan):
+    [finding] = scan(make_package("lodash", "4.17.11", ("9.1", {"A-1": "Bad"})))
+
+    assert finding.advisory_details is None

@@ -42,8 +42,9 @@ def combine(problem: list[Finding]) -> Finding:
     # A dictionary drops repeated messages and keeps the order
     messages = dict.fromkeys(finding.message for finding in problem)
     main.other_messages = [message for message in messages if message != main.message]
-    # The first finding's snippet starts at the first line
+    # The first finding's snippet includes the first line
     main.snippet = problem[0].snippet
+    main.snippet_start = problem[0].snippet_start
     main.start_line = problem[0].start_line
     main.end_line = max(finding.end_line for finding in problem)
     return main

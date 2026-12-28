@@ -26,6 +26,9 @@ function finding(
     version: null as string | null,
     fixed_version: null as string | null,
     advisory_url: null as string | null,
+    advisory_details: null as string | null,
+    snippet: 'some code',
+    snippet_start: 7,
   }
 }
 
@@ -45,7 +48,10 @@ function openFindings(response: () => Promise<Response>, partial = false) {
   const fetch = vi.fn(response)
   vi.stubGlobal('fetch', fetch)
   const router = createMemoryRouter([
-    { path: '/', element: <Findings analysisId={12} partial={partial} /> },
+    {
+      path: '/',
+      element: <Findings analysisId={12} headCommit="abc" partial={partial} />,
+    },
   ])
   render(<RouterProvider router={router} />)
   return fetch
@@ -66,7 +72,12 @@ function openWithFilters(search: string, findings: ReturnType<typeof finding>[])
   })
   vi.stubGlobal('fetch', fetch)
   const router = createMemoryRouter(
-    [{ path: '/', element: <Findings analysisId={12} partial={false} /> }],
+    [
+      {
+        path: '/',
+        element: <Findings analysisId={12} headCommit="abc" partial={false} />,
+      },
+    ],
     { initialEntries: [`/${search}`] },
   )
   render(<RouterProvider router={router} />)
@@ -134,51 +145,35 @@ test('shows introduced findings first and collapses existing ones', async () => 
   ])
 })
 
-test('keeps the messages of other rules behind a toggle', async () => {
+test('shows the details of one finding when opened', async () => {
   openFindings(async () =>
     Response.json({
       findings: [
         {
           ...finding(1, 'High', 'Security', 'a.py'),
-          other_messages: ['Second message', 'Third message'],
+          other_messages: ['Second message'],
         },
+        finding(2, 'High', 'Security', 'b.py'),
       ],
-      files: ['a.py'],
+      files: ['a.py', 'b.py'],
     }),
   )
 
-  const toggle = (await screen.findByText('2 more messages')).closest('details')!
-  expect(toggle.open).toBe(false)
-  expect(toggle.textContent).toContain('Second message')
-  expect(toggle.textContent).toContain('Third message')
-  expect(toggle.contains(screen.getByText('Problem 1'))).toBe(false)
+  // The name says which finding it is for
+  const button = await screen.findByRole('button', { name: 'Details for a.py:7-9' })
+  expect(screen.getByRole('button', { name: 'Details for b.py:7-9' })).toBeTruthy()
+  expect(button.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByText('Second message')).toBeNull()
+
+  fireEvent.click(button)
+  expect(button.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByText('Second message')).toBeTruthy()
+  expect(screen.getAllByRole('region', { name: 'Code' })).toHaveLength(1)
   // The other messages do not count as findings
-  expect(screen.getByText('Introduced (1)')).toBeTruthy()
-})
+  expect(screen.getByText('Introduced (2)')).toBeTruthy()
 
-test('uses the singular for one other message', async () => {
-  openFindings(async () =>
-    Response.json({
-      findings: [
-        { ...finding(1, 'High', 'Security', 'a.py'), other_messages: ['Second'] },
-      ],
-      files: ['a.py'],
-    }),
-  )
-
-  expect(await screen.findByText('1 more message')).toBeTruthy()
-})
-
-test('has no toggle without other messages', async () => {
-  openFindings(async () =>
-    Response.json({
-      findings: [finding(1, 'High', 'Security', 'a.py')],
-      files: ['a.py'],
-    }),
-  )
-
-  await screen.findByText('Problem 1')
-  expect(screen.queryByText(/more message/)).toBeNull()
+  fireEvent.click(button)
+  expect(screen.queryByText('Second message')).toBeNull()
 })
 
 test('shows the last line only when there are several', async () => {
@@ -215,6 +210,7 @@ test('shows the package, the fix and the advisory', async () => {
   ]) {
     expect(item.textContent).toContain(text)
   }
+  expect(screen.getByRole('button', { name: 'Details for Problem 1' })).toBeTruthy()
   // The problem is not on a line
   expect(item.textContent).not.toContain('package-lock.json:')
   expect(screen.getByRole('link').getAttribute('href')).toBe('https://osv.dev/GHSA-1')
