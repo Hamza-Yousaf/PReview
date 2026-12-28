@@ -14,9 +14,20 @@ const pull = {
   updated_at: '2026-01-02T12:00:00Z',
 }
 
+const trend = [
+  {
+    pull_number: 5,
+    analysis_id: 9,
+    created_at: '2026-01-02T12:00:00Z',
+    severities: { Critical: 0, High: 1, Medium: 0, Low: 0 },
+  },
+]
+
 function fakeApi(data: object, status = 200) {
-  const fetch = vi.fn<(url: string) => Promise<Response>>(() =>
-    Promise.resolve(Response.json(data, { status })),
+  const fetch = vi.fn<(url: string) => Promise<Response>>((url) =>
+    Promise.resolve(
+      url.endsWith('/trend') ? Response.json(trend) : Response.json(data, { status }),
+    ),
   )
   vi.stubGlobal('fetch', fetch)
   return fetch
@@ -70,6 +81,19 @@ test('changing the filter goes back to the first page', async () => {
 
   expect(await screen.findByText('Add search')).toBeTruthy()
   expect(fetch.mock.lastCall?.[0]).toContain('?state=closed&page=1')
+})
+
+test('keeps the trend chart when the filter changes', async () => {
+  const fetch = fakeApi({ pulls: [pull], has_next: false })
+  openPage('/repos/octocat/website')
+  expect(await screen.findByText('Introduced findings per pull request')).toBeTruthy()
+
+  fireEvent.click(screen.getByText('Merged and closed'))
+  await screen.findByText('Add search')
+
+  expect(screen.getByText('Introduced findings per pull request')).toBeTruthy()
+  const urls = fetch.mock.calls.map(([url]) => url)
+  expect(urls.filter((url) => url.endsWith('/trend'))).toHaveLength(1)
 })
 
 test('shows a message when there are no pull requests', async () => {

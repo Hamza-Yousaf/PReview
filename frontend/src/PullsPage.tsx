@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import PullStatus, { type Status } from './PullStatus'
+import TrendChart from './TrendChart'
 
 type Pull = {
   number: number
@@ -26,6 +27,7 @@ function PullsPage() {
       <h1 className="my-4 text-2xl font-semibold">
         {owner}/{name}
       </h1>
+      <TrendChart />
       <nav className="mb-4 flex gap-4">
         <FilterLink to="?state=open" label="Open" selected={state === 'open'} />
         <FilterLink
