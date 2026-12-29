@@ -27,8 +27,15 @@ def list_repos(access_token: Annotated[str, Depends(get_access_token)]):
 
     return {
         "repos": [
-            {"full_name": repo["full_name"], "private": repo["private"]}
-            for repo in sorted(repos, key=lambda repo: repo["full_name"].lower())
+            {
+                "full_name": repo["full_name"],
+                "private": repo["private"],
+                "pushed_at": repo["pushed_at"],
+            }
+            # Newest push first. The date is empty if nothing was ever pushed
+            for repo in sorted(
+                repos, key=lambda repo: repo["pushed_at"] or "", reverse=True
+            )
         ],
         "install_url": f"https://github.com/apps/{GITHUB_APP_SLUG}/installations/new",
     }

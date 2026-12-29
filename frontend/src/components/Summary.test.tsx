@@ -24,8 +24,12 @@ test('shows the counts by severity and category', async () => {
     }),
   )
 
-  await screen.findByText('2 High')
-  expect(container.textContent).toBe('2 High, 1 Medium introduced2 Security, 1 Bug')
+  await screen.findByText('introduced')
+  for (const text of ['3 introduced', '0 Critical', '2 High', '1 Medium', '0 Low']) {
+    expect(container.textContent).toContain(text)
+  }
+  expect(screen.getByText('2 Security')).toBeTruthy()
+  expect(screen.getByText('1 Bug')).toBeTruthy()
   expect(screen.queryByText(/may be too low/i)).toBeNull()
   expect(fetch).toHaveBeenCalledWith('http://localhost:8000/analyses/12/summary', {
     credentials: 'include',
@@ -33,9 +37,12 @@ test('shows the counts by severity and category', async () => {
 })
 
 test('shows zero when nothing was introduced', async () => {
-  openSummary(async () => Response.json({ severities: {}, categories: {} }))
+  const { container } = openSummary(async () =>
+    Response.json({ severities: {}, categories: {} }),
+  )
 
-  expect(await screen.findByText('0 introduced')).toBeTruthy()
+  await screen.findByText('introduced')
+  expect(container.textContent).toContain('0 introduced')
 })
 
 test.each([{}, { High: 1 }])(

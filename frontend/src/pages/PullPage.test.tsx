@@ -55,7 +55,9 @@ test('shows the details and commits', async () => {
   expect(screen.getByText('Loading...')).toBeTruthy()
   expect(await screen.findByText('Add search')).toBeTruthy()
   expect(screen.getByText('open')).toBeTruthy()
-  expect(screen.getByText(/#5 by octocat from search-branch into main/)).toBeTruthy()
+  expect(screen.getByText('#5 by octocat')).toBeTruthy()
+  expect(screen.getByText('search-branch')).toBeTruthy()
+  expect(screen.getByText('main')).toBeTruthy()
   expect(screen.getByText('Add search box').getAttribute('href')).toBe(
     pull.commits[0].url,
   )

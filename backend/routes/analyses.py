@@ -291,7 +291,7 @@ def get_trend(
     user: CurrentUser,
     db: Annotated[Session, Depends(get_db)],
 ):
-    """Count the introduced findings of each analyzed pull request, oldest first."""
+    """Count the introduced findings of each analyzed pull request, by number."""
     # The highest ID of each pull request is its latest analysis.
     # Partial analyses are left out because their counts may be too low
     latest = (
@@ -321,8 +321,7 @@ def get_trend(
         .group_by(Analysis.id)
         # Leaves out analyses whose findings were never matched
         .having(func.count(Finding.id) == func.count(Finding.introduced))
-        # IDs go up over time, and older analyses have no date
-        .order_by(Analysis.id)
+        .order_by(Analysis.pull_number)
     )
     return [
         {

@@ -6,13 +6,14 @@ export type User = {
 
 function UserMenu({ user, onLogOut }: { user: User; onLogOut: () => void }) {
   return (
-    <div className="flex items-center gap-2 text-sm">
-      <img src={user.avatar_url} alt="" className="size-7 rounded-full" />
-      <span>{user.name ?? user.username}</span>
+    <div className="flex items-center gap-1 text-sm sm:gap-3">
+      <img src={user.avatar_url} alt="" className="size-8 shrink-0 rounded-full" />
+      {/* Small screens have no room for the name, but screen readers still say it */}
+      <span className="sr-only lg:not-sr-only">{user.name ?? user.username}</span>
       <button
         type="button"
         onClick={onLogOut}
-        className="ml-2 cursor-pointer rounded border border-gray-300 px-3 py-1 hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-800"
+        className="cursor-pointer rounded-lg px-3 py-1.5 whitespace-nowrap text-muted transition-colors hover:bg-ink/8 hover:text-ink"
       >
         Log out
       </button>

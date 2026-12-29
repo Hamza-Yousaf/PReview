@@ -1,8 +1,19 @@
 import { useParams } from 'react-router'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
-import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import type { Finding } from './Findings'
 import MarkdownText from './MarkdownText'
+
+// The colors are in index.css, so they change with the theme
+const codeStyle = {
+  comment: { color: 'var(--code-comment)' },
+  keyword: { color: 'var(--code-keyword)' },
+  string: { color: 'var(--code-string)' },
+  'template-string': { color: 'var(--code-string)' },
+  number: { color: 'var(--code-number)' },
+  boolean: { color: 'var(--code-number)' },
+  function: { color: 'var(--code-function)' },
+  'class-name': { color: 'var(--code-function)' },
+}
 
 function FindingDetails(props: { finding: Finding; headCommit: string }) {
   const { finding, headCommit } = props
@@ -18,7 +29,7 @@ function FindingDetails(props: { finding: Finding; headCommit: string }) {
   }
 
   return (
-    <div className="mt-2 space-y-2 text-sm">
+    <div className="mt-4 space-y-4 text-sm">
       {finding.other_messages.length > 0 && (
         <>
           <p>Other rules also reported this:</p>
@@ -31,7 +42,7 @@ function FindingDetails(props: { finding: Finding; headCommit: string }) {
       )}
       {finding.advisory_details && <MarkdownText text={finding.advisory_details} />}
       {finding.snippet && <Snippet finding={finding} />}
-      <a href={url} target="_blank" rel="noreferrer" className="underline">
+      <a href={url} target="_blank" rel="noreferrer" className="link inline-block">
         View on GitHub
       </a>
     </div>
@@ -46,14 +57,18 @@ function Snippet({ finding }: { finding: Finding }) {
   return (
     <>
       {/* The tabIndex lets the arrow keys scroll long lines */}
-      <div role="region" aria-label="Code" tabIndex={0} className="overflow-x-auto">
+      <div role="region" aria-label="Code" tabIndex={0} className="overflow-x-auto rounded-xl bg-soft">
         <SyntaxHighlighter
           // Prism knows common extensions, and shows other code without colors
           language={finding.file.split('.').pop()}
-          style={oneDark}
+          style={codeStyle}
           // The box around it scrolls instead
           customStyle={{
             margin: 0,
+            padding: '1rem 0',
+            background: 'none',
+            fontFamily: 'var(--font-mono)',
+            fontSize: '0.8125rem',
             overflow: 'visible',
             width: 'max-content',
             minWidth: '100%',
@@ -61,14 +76,14 @@ function Snippet({ finding }: { finding: Finding }) {
           showLineNumbers
           startingLineNumber={start}
           // The default gray is hard to read on the highlighted lines
-          lineNumberStyle={{ color: 'inherit' }}
+          lineNumberStyle={{ color: 'var(--color-muted)' }}
           // Needed for lineProps
           wrapLines
           lineProps={(line) => ({
             className:
               line >= finding.start_line && line <= finding.end_line
-                ? 'affected block border-l-4 border-yellow-400 bg-yellow-400/20'
-                : 'block border-l-4 border-transparent',
+                ? 'affected block bg-medium/12 px-3'
+                : 'block px-3',
           })}
         >
           {finding.snippet}

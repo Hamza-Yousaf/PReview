@@ -1,9 +1,19 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 
 afterEach(cleanup)
+
+// jsdom has no matchMedia
+function fakeSystemTheme(dark: boolean) {
+  vi.stubGlobal('matchMedia', () => ({ matches: dark }))
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  fakeSystemTheme(false)
+})
 
 const user = {
   username: 'octocat',
@@ -140,4 +150,18 @@ test('does not show other text from the URL', async () => {
 
   expect(await screen.findByText('Log in with GitHub')).toBeTruthy()
   expect(screen.queryByText(/Call this number/)).toBeNull()
+})
+
+test('follows the system theme until the user chooses one', async () => {
+  fakeApi(false)
+  fakeSystemTheme(true)
+  const { unmount } = render(<App />, { wrapper: MemoryRouter })
+  expect(localStorage.getItem('theme')).toBeNull()
+
+  fireEvent.click(await screen.findByText('Light mode'))
+
+  expect(localStorage.getItem('theme')).toBe('light')
+  unmount()
+  render(<App />, { wrapper: MemoryRouter })
+  expect(await screen.findByText('Dark mode')).toBeTruthy()
 })

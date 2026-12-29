@@ -235,7 +235,7 @@ test.each(['completed', 'partial'])('shows a summary when %s', async (status) =>
   await openPanel({ latest: analysis(status), findings: [finding], summary })
   await wait(0)
 
-  const counts = screen.getByText('1 High')
+  const counts = screen.getByRole('link', { name: '1 High' })
   const message = screen.getByText('User input in a query')
   expect(counts.compareDocumentPosition(message)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   // Only a partial analysis has a warning

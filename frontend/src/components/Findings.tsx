@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useApi } from '../api'
+import type { SeverityName } from '../severities'
 import ErrorMessage from './ErrorMessage'
 import Filters from './Filters'
 import FindingDetails from './FindingDetails'
+import Icon from './Icon'
+import SeverityBadge from './SeverityBadge'
 
 export type Finding = {
   id: number
-  severity: 'Critical' | 'High' | 'Medium' | 'Low'
+  severity: SeverityName
   category: string
   message: string
   // From other rules that reported the same problem
@@ -28,13 +31,6 @@ export type Finding = {
   advisory_url: string | null
   // Written in Markdown
   advisory_details: string | null
-}
-
-const colors = {
-  Critical: 'text-purple-700 dark:text-purple-400',
-  High: 'text-red-700 dark:text-red-400',
-  Medium: 'text-yellow-700 dark:text-yellow-400',
-  Low: 'text-gray-600 dark:text-gray-400',
 }
 
 type Result = {
@@ -73,10 +69,10 @@ function Findings(props: { analysisId: number; headCommit: string; partial: bool
     return <ErrorMessage error={error} onRetry={retry} />
   }
 
-  if (!result) return errorMessage() ?? <p>Loading findings...</p>
+  if (!result) return errorMessage() ?? <p className="p-5">Loading findings...</p>
   if (result.files.length === 0) {
     return (
-      <p>
+      <p className="px-5 pt-2 pb-5 text-lg font-semibold">
         {partial
           ? 'The other analyzers found no problems.'
           : 'The analysis found no problems.'}
@@ -85,24 +81,29 @@ function Findings(props: { analysisId: number; headCommit: string; partial: bool
   }
 
   return (
-    <>
+    <div className="flex flex-col xl:min-h-0 xl:flex-1">
       <Filters files={result.files} active={query !== ''} />
-      {error ? (
-        errorMessage()
-      ) : loading ? (
-        <p className="mt-4">Loading findings...</p>
-      ) : (
-        <FindingGroups
-          findings={result.findings}
-          headCommit={headCommit}
-          partial={partial}
-          filtered={query !== ''}
-          group={filters.get('introduced')}
-        />
-      )}
-    </>
+      <div className="border-t border-line pb-2 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+        {error ? (
+          errorMessage()
+        ) : loading ? (
+          <p className="p-5">Loading findings...</p>
+        ) : (
+          <FindingGroups
+            findings={result.findings}
+            headCommit={headCommit}
+            partial={partial}
+            filtered={query !== ''}
+            group={filters.get('introduced')}
+          />
+        )}
+      </div>
+    </div>
   )
 }
+
+// The names of the groups stay in view while their findings scroll
+const groupStyle = 'sticky top-0 z-10 block bg-panel px-5 py-3 text-sm font-semibold'
 
 function FindingGroups(props: {
   findings: Finding[]
@@ -115,13 +116,13 @@ function FindingGroups(props: {
   const { findings, headCommit, partial, filtered, group } = props
 
   if (findings.length === 0) {
-    return <p className="mt-4">No findings match these filters.</p>
+    return <p className="p-5">No findings match these filters.</p>
   }
 
   if (findings.some((finding) => finding.introduced === null)) {
     return (
       <>
-        <p className="mt-2 text-sm">
+        <p className="px-5 pt-5 text-sm text-muted">
           Start a new analysis to see which problems this pull request introduced.
         </p>
         <FindingList findings={findings} headCommit={headCommit} />
@@ -147,24 +148,34 @@ function FindingGroups(props: {
     <>
       {group !== 'false' && (
         <>
-          <h3 className="mt-4 font-semibold">Introduced ({introduced.length})</h3>
+          <h3 className={groupStyle}>
+            <span className="block rounded-lg bg-accent/12 px-4 py-2">
+              Introduced ({introduced.length})
+            </span>
+          </h3>
           {introduced.length > 0 ? (
             <FindingList findings={introduced} headCommit={headCommit} />
           ) : (
-            <p>{noIntroduced}</p>
+            <p className="px-9 py-4 text-sm text-muted">{noIntroduced}</p>
           )}
         </>
       )}
       {group !== 'true' && (
         // Closed until the user clicks it, unless they filtered for this group
-        <details className="mt-4" open={group === 'false'}>
-          <summary className="cursor-pointer font-semibold">
-            Existing ({existing.length})
+        <details open={group === 'false'} className="group/existing">
+          <summary className={`cursor-pointer -outline-offset-2 ${groupStyle}`}>
+            <span className="flex items-center justify-between rounded-lg bg-soft px-4 py-2 transition-colors hover:text-accent">
+              Existing ({existing.length})
+              <Icon
+                name="chevron"
+                className="size-4 text-muted transition-transform group-open/existing:rotate-90"
+              />
+            </span>
           </summary>
           {existing.length > 0 ? (
             <FindingList findings={existing} headCommit={headCommit} />
           ) : (
-            <p>{noExisting}</p>
+            <p className="px-9 py-4 text-sm text-muted">{noExisting}</p>
           )}
         </details>
       )}
@@ -175,7 +186,7 @@ function FindingGroups(props: {
 // The head commit is the one the findings were found in
 export function FindingList(props: { findings: Finding[]; headCommit: string }) {
   return (
-    <ul className="mt-2 divide-y divide-gray-200 rounded border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+    <ul className="divide-y divide-line">
       {props.findings.map((finding) => (
         <FindingItem
           key={finding.id}
@@ -198,49 +209,61 @@ function FindingItem({ finding, headCommit }: { finding: Finding; headCommit: st
   }
 
   return (
-    <li className="px-4 py-3 break-words">
-      <p className="text-sm">
-        <span className={`font-semibold ${colors[finding.severity]}`}>
-          {finding.severity}
-        </span>{' '}
-        {finding.category}
-      </p>
-      {finding.package && (
-        <p className="font-semibold">
-          {finding.package} {finding.version}
+    // The layout depends on the width of the list, which is narrow in a comparison
+    <li className="@container mx-5 py-5 text-sm break-words">
+      <div className="grid items-start gap-x-5 gap-y-3 @lg:grid-cols-[6.5rem_minmax(0,1fr)_auto] @lg:px-4">
+        <p className="flex items-center gap-2 @lg:block">
+          <SeverityBadge severity={finding.severity} />{' '}
+          <span className="text-muted @lg:mt-2 @lg:block">
+            {finding.category}
+          </span>
         </p>
-      )}
-      <p>{finding.message}</p>
-      {finding.package && (
-        <p className="text-sm">
-          {finding.fixed_version
-            ? `Fixed in ${finding.fixed_version}`
-            : 'No fixed version is known'}
-        </p>
-      )}
-      {finding.advisory_url && (
-        <a
-          href={finding.advisory_url}
-          target="_blank"
-          rel="noreferrer"
-          className="text-sm underline"
+        <div className="min-w-0 space-y-1.5">
+          {finding.package && (
+            <p className="text-base font-semibold">
+              {finding.package} {finding.version}
+            </p>
+          )}
+          {/* Long messages are cut off until the details are opened */}
+          <p className={`text-[0.9375rem] leading-relaxed ${open ? '' : 'line-clamp-2'}`}>
+            {finding.message}
+          </p>
+          {finding.package && (
+            <p className="font-medium">
+              {finding.fixed_version
+                ? `Fixed in ${finding.fixed_version}`
+                : 'No fixed version is known'}
+            </p>
+          )}
+          {finding.advisory_url && (
+            <a
+              href={finding.advisory_url}
+              target="_blank"
+              rel="noreferrer"
+              className="link inline-block"
+            >
+              View advisory
+            </a>
+          )}
+          <p className="font-mono text-xs text-muted">{place}</p>
+        </div>
+        <button
+          type="button"
+          aria-expanded={open}
+          // Tells the buttons apart in a screen reader. A lockfile can have many findings
+          aria-label={`Details for ${finding.package ? finding.message : place}`}
+          onClick={() => setOpen(!open)}
+          className="small-button justify-self-start aria-expanded:border-transparent aria-expanded:bg-accent/12 aria-expanded:text-accent"
         >
-          View advisory
-        </a>
-      )}
-      <p className="font-mono text-sm text-gray-600 dark:text-gray-400">{place}</p>
-      <button
-        type="button"
-        aria-expanded={open}
-        // Tells the buttons apart in a screen reader. A lockfile can have many findings
-        aria-label={`Details for ${finding.package ? finding.message : place}`}
-        onClick={() => setOpen(!open)}
-        className="cursor-pointer text-sm underline"
-      >
-        Details
-      </button>
+          Details
+        </button>
+      </div>
       {/* Only open details are rendered, so a long list stays fast */}
-      {open && <FindingDetails finding={finding} headCommit={headCommit} />}
+      {open && (
+        <div className="@lg:px-4">
+          <FindingDetails finding={finding} headCommit={headCommit} />
+        </div>
+      )}
     </li>
   )
 }

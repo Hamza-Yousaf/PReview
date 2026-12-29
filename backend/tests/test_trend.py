@@ -106,11 +106,11 @@ def test_leaves_out_existing_findings(client, db, add_analysis):
     assert get_totals(client) == [(1, 1)]
 
 
-def test_oldest_first(client, add_analysis):
-    add_analysis(3, ["High"])
+def test_sorted_by_pull_number(client, add_analysis):
     add_analysis(1, ["High"])
-    # Analyzed again, so it is now the newest
     add_analysis(3, ["High", "Low"])
+    # Analyzing a pull request again doesn't move it
+    add_analysis(1, ["High"])
 
     assert get_totals(client) == [(1, 1), (3, 2)]
 

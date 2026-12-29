@@ -18,7 +18,7 @@ function Filters({ files, active }: { files: string[]; active: boolean }) {
   const [, setSearchParams] = useSearchParams()
 
   return (
-    <div className="mt-4 flex flex-wrap items-end gap-4 text-sm">
+    <div className="flex shrink-0 flex-wrap items-end gap-3 px-5 pb-4 text-sm">
       <Filter name="severity" label="Severity" options={toOptions(severities)} />
       <Filter name="category" label="Category" options={toOptions(categories)} />
       <Filter name="file" label="File" options={toOptions(files)} />
@@ -27,7 +27,7 @@ function Filters({ files, active }: { files: string[]; active: boolean }) {
         <button
           type="button"
           onClick={() => setSearchParams({})}
-          className="cursor-pointer py-1 underline"
+          className="small-button"
         >
           Clear filters
         </button>
@@ -53,12 +53,12 @@ function Filter(props: { name: string; label: string; options: Option[] }) {
   }
 
   return (
-    <label className="flex max-w-full flex-col gap-1">
+    <label className="flex min-w-28 flex-1 flex-col gap-1.5 text-xs font-medium text-muted">
       {props.label}
       <select
         value={value}
         onChange={(event) => change(event.target.value)}
-        className="max-w-xs rounded border border-gray-300 px-2 py-1 dark:border-gray-600 dark:bg-gray-900"
+        className="w-full cursor-pointer rounded-lg border border-control bg-panel px-2 py-1.5 text-sm font-normal text-ink transition-colors hover:border-accent"
       >
         <option value="">All</option>
         {props.options.map((option) => (

@@ -18,29 +18,30 @@ function AnalysisHistory(props: {
   const { owner, name, number } = useParams()
 
   return (
-    <details className="mt-4">
-      <summary className="cursor-pointer font-semibold">
-        Past analyses ({analyses.length})
-      </summary>
-      <ul
-        aria-label="Past analyses"
-        className="mt-2 divide-y divide-gray-200 rounded border border-gray-200 dark:divide-gray-700 dark:border-gray-700"
-      >
+    <>
+      <h3 className="mb-4 text-sm font-semibold">Past analyses ({analyses.length})</h3>
+      <ul aria-label="Past analyses" className="text-sm">
         {analyses.map((analysis) => (
-          <li key={analysis.id} className="px-4 py-3">
+          // The before: and after: classes draw a timeline. The opened one is filled
+          <li
+            key={analysis.id}
+            className={`relative pb-5 pl-6 before:absolute before:top-2 before:-bottom-2 before:left-[5px] before:w-0.5 before:bg-line after:absolute after:top-1 after:left-0 after:size-3 after:rounded-full after:border-2 after:border-accent last:pb-0 last:before:hidden ${
+              analysis.id === openedId
+                ? 'after:bg-accent'
+                : 'after:bg-panel'
+            }`}
+          >
             <Link
               to={`/repos/${owner}/${name}/pulls/${number}/analyses/${analysis.id}`}
               aria-current={analysis.id === openedId ? 'page' : undefined}
-              className={
-                analysis.id === openedId ? 'font-semibold underline' : 'hover:underline'
-              }
+              className="link font-medium aria-[current=page]:font-semibold aria-[current=page]:no-underline"
             >
               {analysis.created_at
                 ? new Date(analysis.created_at).toLocaleString()
                 : 'Unknown date'}
             </Link>
             {analysis.head_commit !== currentCommit && <Outdated />}
-            <p className="text-sm text-gray-600 dark:text-gray-400">
+            <p className="mt-1 text-muted">
               <span className="capitalize">{analysis.status}</span> for commit{' '}
               {analysis.head_commit.slice(0, 7)}
               {/* The others have no findings to count */}
@@ -50,14 +51,16 @@ function AnalysisHistory(props: {
           </li>
         ))}
       </ul>
-    </details>
+    </>
   )
 }
 
 // For an analysis of an earlier commit
 export function Outdated() {
   return (
-    <span className="ml-2 text-sm text-yellow-700 dark:text-yellow-400">Outdated</span>
+    <span className="ml-2 inline-block rounded-md bg-medium/15 px-1.5 text-xs leading-5 font-semibold text-warning">
+      Outdated
+    </span>
   )
 }
 
