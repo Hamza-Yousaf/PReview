@@ -16,7 +16,7 @@ def fake_github(monkeypatch, lists):
     monkeypatch.setattr("github.get_all", lambda token, path, key: lists[path])
 
 
-def test_repos_from_every_installation(client, monkeypatch):
+def test_repos_from_every_installation_by_last_push(client, monkeypatch):
     fake_github(
         monkeypatch,
         {
@@ -26,17 +26,42 @@ def test_repos_from_every_installation(client, monkeypatch):
                 {"id": 3, "suspended_at": "2026-01-01T00:00:00Z"},
             ],
             "/user/installations/1/repositories": [
-                {"id": 10, "full_name": "octocat/website", "private": True},
+                {
+                    "id": 10,
+                    "full_name": "octocat/website",
+                    "private": True,
+                    "pushed_at": "2026-01-01T00:00:00Z",
+                },
+                {
+                    "id": 11,
+                    "full_name": "octocat/empty",
+                    "private": False,
+                    "pushed_at": None,
+                },
             ],
             "/user/installations/2/repositories": [
-                {"id": 20, "full_name": "Acme/api", "private": False},
+                {
+                    "id": 20,
+                    "full_name": "Acme/api",
+                    "private": False,
+                    "pushed_at": "2026-02-01T00:00:00Z",
+                },
             ],
         },
     )
 
     assert client.get("/repos").json()["repos"] == [
-        {"full_name": "Acme/api", "private": False},
-        {"full_name": "octocat/website", "private": True},
+        {
+            "full_name": "Acme/api",
+            "private": False,
+            "pushed_at": "2026-02-01T00:00:00Z",
+        },
+        {
+            "full_name": "octocat/website",
+            "private": True,
+            "pushed_at": "2026-01-01T00:00:00Z",
+        },
+        {"full_name": "octocat/empty", "private": False, "pushed_at": None},
     ]
 
 

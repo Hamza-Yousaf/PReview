@@ -4,18 +4,20 @@ import { API_URL, type ApiError } from '../api'
 function ErrorMessage({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
   return (
     <div className="my-2">
-      <p role="alert">{error.message}</p>
+      <p role="alert" className="text-bad">
+        {error.message}
+      </p>
       {error.retry && (
         <button
           type="button"
           onClick={onRetry}
-          className="mt-2 cursor-pointer rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-800"
+          className="small-button mt-2"
         >
           Try again
         </button>
       )}
       {error.status === 401 && (
-        <a href={`${API_URL}/auth/login`} className="text-sm underline">
+        <a href={`${API_URL}/auth/login`} className="link text-sm">
           Log in
         </a>
       )}

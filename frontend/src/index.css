@@ -3,20 +3,145 @@
 /* Apply dark: classes when <html> has the "dark" class */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* The chart library takes colors as values instead of classes */
+@font-face {
+  font-family: "Onest";
+  src: url("/onest.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+/* The colors of the light theme. Each one is also a class, such as bg-panel or text-muted */
+@theme {
+  --font-sans: "Onest", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* The blue of the logo, for main buttons */
+  --color-brand: #1f6fd6;
+  --color-brand-dark: #185bb3;
+
+  /* The page behind the panels, the panels, and quiet parts inside them */
+  --color-canvas: #edf1f7;
+  --color-panel: #ffffff;
+  --color-soft: #f3f6fa;
+  --color-line: #dfe5ee;
+  /* The border of buttons and inputs */
+  --color-control: #c3ccd9;
+
+  --color-ink: #131a26;
+  --color-muted: #556173;
+  --color-accent: #1a63c2;
+
+  --color-critical: #7c3aed;
+  --color-high: #d92d3a;
+  --color-medium: #e08a00;
+  --color-low: #75839a;
+
+  /* Text for good and bad news, and the changed lines of a file */
+  --color-good: #0b7a4b;
+  --color-bad: #c02531;
+  --color-warning: #8a5300;
+}
+
+/* The same colors in the dark theme, so components don't need dark: classes */
+.dark {
+  color-scheme: dark;
+
+  --color-canvas: #07080a;
+  --color-panel: #121418;
+  --color-soft: #1b1e24;
+  --color-line: #272b33;
+  --color-control: #3b414c;
+
+  --color-ink: #eceff4;
+  --color-muted: #9ca6b5;
+  --color-accent: #6fb4f2;
+
+  --color-critical: #8b5cf6;
+  --color-high: #e5484d;
+  --color-medium: #d99a1c;
+  --color-low: #6d7a90;
+
+  --color-good: #4cc38a;
+  --color-bad: #ff8389;
+  --color-warning: #f0b849;
+}
+
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-control) transparent;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  /* Components show their own arrow instead of the browser's */
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+/* Looks that many components share */
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-line bg-panel;
+  }
+  .main-button {
+    @apply inline-block cursor-pointer rounded-lg bg-brand px-4 py-2 font-semibold text-white transition-colors hover:bg-brand-dark disabled:cursor-default disabled:opacity-50;
+  }
+  .small-button {
+    @apply inline-block cursor-pointer rounded-lg border border-control bg-panel px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-accent hover:text-accent;
+  }
+  .link {
+    @apply underline decoration-control underline-offset-4 hover:text-accent hover:decoration-accent;
+  }
+}
+
+/* Each line lights up, then fades while the next ones follow */
+@keyframes reading {
+  0%, 45%, 100% {
+    background: var(--color-line);
+  }
+  15% {
+    background: var(--color-accent);
+  }
+}
+.reading-line {
+  animation: reading 2.2s ease-out infinite;
+}
+/* For people who turned animations off in their system */
+@media (prefers-reduced-motion: reduce) {
+  .reading-line {
+    animation: none;
+  }
+}
+
+/* The colors of highlighted code */
 :root {
-  --critical: var(--color-purple-600);
-  --high: var(--color-red-600);
-  --medium: var(--color-yellow-600);
-  --low: var(--color-gray-500);
-  --tooltip: var(--color-white);
+  --code-comment: #586372;
+  --code-keyword: #8b34c4;
+  --code-string: #096b41;
+  --code-number: #a85400;
+  --code-function: #1a63c2;
 }
 .dark {
-  --critical: var(--color-purple-500);
-  --high: var(--color-red-500);
-  --medium: var(--color-yellow-400);
-  --low: var(--color-gray-500);
-  --tooltip: var(--color-gray-800);
+  --code-comment: #8d97a5;
+  --code-keyword: #cf9bf5;
+  --code-string: #7fd1a5;
+  --code-number: #efae72;
+  --code-function: #7fbcf5;
 }
 
 /* Tailwind removes the default look of these elements, so Markdown needs its own */
@@ -45,17 +170,35 @@
   }
   a {
     text-decoration: underline;
+    text-underline-offset: 4px;
   }
   pre, table {
     display: block;
     overflow-x: auto;
   }
-  pre, th, td {
-    border: 1px solid gray;
+  th, td {
+    border: 1px solid var(--color-line);
     padding: 0.5rem;
   }
+  code {
+    border-radius: 0.25rem;
+    background: var(--color-soft);
+    padding: 0.125rem 0.25rem;
+    font-size: 0.8125rem;
+  }
+  pre {
+    border-radius: 0.5rem;
+    background: var(--color-soft);
+    padding: 0.75rem;
+  }
+  pre code {
+    padding: 0;
+  }
   blockquote {
-    border-left: 3px solid gray;
-    padding-left: 0.75rem;
+    padding-left: 1rem;
+    color: var(--color-muted);
+  }
+  > :last-child {
+    margin-bottom: 0;
   }
 }

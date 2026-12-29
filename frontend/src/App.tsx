@@ -1,15 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Link, Route, Routes } from 'react-router'
+import { Route, Routes } from 'react-router'
 import { request, type ApiError } from './api'
 import ErrorMessage from './components/ErrorMessage'
+import Navbar from './components/Navbar'
+import type { User } from './components/UserMenu'
 import LoginPage from './pages/LoginPage'
 import PullPage from './pages/PullPage'
 import PullsPage from './pages/PullsPage'
 import ReposPage from './pages/ReposPage'
-import UserMenu, { type User } from './components/UserMenu'
+
+function startsDark() {
+  const saved = localStorage.getItem('theme')
+  if (saved) return saved === 'dark'
+  // Follow the system until the user chooses
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+}
 
 function App() {
-  const [dark, setDark] = useState(localStorage.getItem('theme') === 'dark')
+  const [dark, setDark] = useState(startsDark)
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<ApiError | null>(null)
@@ -17,12 +25,16 @@ function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
-    localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
 
   useEffect(() => {
     loadUser()
   }, [])
+
+  function changeTheme() {
+    setDark(!dark)
+    localStorage.setItem('theme', dark ? 'light' : 'dark')
+  }
 
   async function loadUser() {
     try {
@@ -48,8 +60,14 @@ function App() {
   }
 
   function page() {
-    if (loading) return <p>Loading...</p>
-    if (error) return <ErrorMessage error={error} onRetry={loadUser} />
+    if (loading) return <p className="p-2">Loading...</p>
+    if (error) {
+      return (
+        <div className="p-2">
+          <ErrorMessage error={error} onRetry={loadUser} />
+        </div>
+      )
+    }
     if (!user) return <LoginPage />
     return (
       <Routes>
@@ -60,32 +78,22 @@ function App() {
           path="/repos/:owner/:name/pulls/:number/analyses/:analysisId"
           element={<PullPage />}
         />
-        <Route path="*" element={<p>Page not found.</p>} />
+        <Route path="*" element={<p className="p-2">Page not found.</p>} />
       </Routes>
     )
   }
 
   return (
-    <div className="min-h-screen bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100">
-      <header className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">
-        <Link to="/" className="text-lg font-semibold">
-          PReview
-        </Link>
-        <div className="flex items-center gap-4">
-          {user && <UserMenu user={user} onLogOut={logOut} />}
-          <button
-            type="button"
-            onClick={() => setDark(!dark)}
-            className="cursor-pointer rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-800"
-          >
-            {dark ? 'Light mode' : 'Dark mode'}
-          </button>
+    // As tall as the window. The parts of each page scroll instead of the page
+    <div className="flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
+      <Navbar user={user} dark={dark} onChangeTheme={changeTheme} onLogOut={logOut} />
+      {logOutError && (
+        <div className="panel mx-4 mb-4 shrink-0 px-5 py-1">
+          <ErrorMessage error={logOutError} onRetry={logOut} />
         </div>
-      </header>
-      <main className="mx-auto max-w-4xl p-6">
-        {logOutError && <ErrorMessage error={logOutError} onRetry={logOut} />}
-        {page()}
-      </main>
+      )}
+      {/* The space around the panels, which is also the space between them */}
+      <main className="min-h-0 flex-1 px-4 pb-4">{page()}</main>
     </div>
   )
 }
